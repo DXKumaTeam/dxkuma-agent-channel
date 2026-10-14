@@ -28,7 +28,7 @@
 ### 2.3 上下文与模型
 - 会话上下文：**纯 auto-compact、不干预**（不做主动轮换）；崩溃恢复用 `--resume`；连续性由家目录记忆兜底而非上下文。
 - 模型：**全场同档**（场合／本我／内部任务统一），档位作为配置项、以成本测试后定。
-- 计费与认证：**自定义 API**（自建网关，`ANTHROPIC_BASE_URL` 类）；daemon 侧做用量计账与预算护栏。
+- 计费与认证：**火山方舟 Message API**（Anthropic 兼容端点；`ANTHROPIC_BASE_URL` 指向方舟 + 方舟 key）——**在线服务不使用中转网关**；daemon 侧做用量计账与预算护栏。
 
 ## 3. 架构
 
@@ -108,7 +108,8 @@
 2. **本仓托管与协作栈**（GitHub 新仓／GRASP-nostr 二选一）＋ `git init`；
 3. 会话↔channel 的 **chat_id 绑定**实测（daemon spawn 会话时的 env 继承链）；
 4. **多会话并发**路由实测（可在 M3 自然覆盖）；
-5. 权限中继的 SDK 路线实测（§4）。
+5. 权限中继的 SDK 路线实测（§4）；
+6. **方舟 Message API 兼容性实测**（上线前必过）：CC 2.1.299 请求携带的专有扩展字段——`context_management` / `safeguards` / `output_config` / `thinking`、messages 内 `role:"system"` 消息——方舟兼容层是否全部接受（400 即定位）；参考 `experiments/prompt-capture/RESULTS-2026-10-14.md` 的字段清单对照。
 
 ## 附 A. 关键事实速查（实现期红线）
 
