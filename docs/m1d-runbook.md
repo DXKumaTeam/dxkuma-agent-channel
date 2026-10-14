@@ -23,7 +23,11 @@ podman run -d --name kuma-agent \
   -v <宿主 .claude.json 所在目录>:/home/kuma/.claude.json \
   -e ANTHROPIC_BASE_URL=<方舟 Anthropic 兼容端点> \
   -e ANTHROPIC_API_KEY=<方舟 key> \
+  -e CLAUDE_CODE_MAX_OUTPUT_TOKENS=32000 \
   ghcr.io/yushu2606/silly_mcnulty:latest
+# 注（方舟模型规格：上下文 128k / 最大输出 32k / 最大思考 32k；TPM 5000k、RPM 30k）：
+#   CC 对未识别模型的默认 max_tokens=128000 超出方舟输出上限——须以本变量显式收敛到 32k；
+#   128k 上下文即会话窗口预算（auto-compact 在该窗口内工作）；TPM/RPM 对"小而精"规模非常宽裕。
 # 说明：宿主 .claude.json 单文件 bind（沿用冒烟阶段那份——channels 缓存已注入）
 # 不要设 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC（镜像已含 GB_DISK 保险）
 ```
