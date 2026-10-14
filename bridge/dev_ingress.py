@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ruff: noqa: T201  # 开发工具：控制台输出即其界面
 """dev_ingress.py —— 本地冒烟用的"假入口"：回环 TCP 8791，模拟统一入口行为。
 
 行为：accept 一个桥连接 → 打印 register → 推一条 event（meta 带 chat_id/seq）
@@ -6,6 +7,7 @@
 
 用法：uv run python dev_ingress.py [port]
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -26,9 +28,11 @@ async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> 
 
     # 2) 推一条事件（先等 2 秒：给"会话捕获"留窗口；真 CC 场景该捕获是瞬时的）
     await asyncio.sleep(2)
-    event = {"type": "event",
-             "content": "DEV-EVENT seq=1 —— 这是假入口注入的第一条消息",
-             "meta": {"chat_id": reg.get("chat_id", "dev"), "seq": "1", "reason": "dev"}}
+    event = {
+        "type": "event",
+        "content": "DEV-EVENT seq=1 —— 这是假入口注入的第一条消息",
+        "meta": {"chat_id": reg.get("chat_id", "dev"), "seq": "1", "reason": "dev"},
+    }
     writer.write((json.dumps(event, ensure_ascii=False) + "\n").encode("utf-8"))
     await writer.drain()
     print("[ingress] event pushed", flush=True)
