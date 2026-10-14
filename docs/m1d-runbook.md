@@ -17,18 +17,30 @@ git clone nostr://dxkuma.bot/relay.ngit.dev/dxkuma-agent-channel /opt/agent-chan
 ## 1. 起容器（挂载：仓库 + 配置卷）
 
 ```bash
+# 密钥卫生（公开仓：<方舟 key> 只是占位符——真值不得写入本仓任何文件）：
+#   真值只落宿主 0600 文件、经 --env-file 注入——命令行里没有明文（不进 shell history、
+#   整条命令可安全粘贴排查）；但 env-file 挡不住 `podman inspect`（值仍持久进容器配置）——
+#   贴命令可以，贴 inspect / `env` 输出不行。若走部署面板 env 字段：值存面板侧，
+#   先确认其访问范围与日志。正式部署时换 podman secret + settings.json 的 apiKeyHelper
+#   （密钥不进环境、不进 inspect；切换后发条消息验证）。
+mkdir -p ~/.config/kuma
+read -rsp '方舟 key（不回显）: ' ARK_KEY; echo
+(umask 077; printf 'ANTHROPIC_API_KEY=%s\n' "$ARK_KEY" > ~/.config/kuma/ark.env)
+unset ARK_KEY
+
 podman run -d --name kuma-agent \
   -v /opt/agent-channel:/opt/agent-channel \
   -v kuma-claude-config:/home/kuma/.claude-config \
   -v <宿主 .claude.json 所在目录>:/home/kuma/.claude.json \
   -e ANTHROPIC_BASE_URL=<方舟 Anthropic 兼容端点> \
-  -e ANTHROPIC_API_KEY=<方舟 key> \
+  --env-file ~/.config/kuma/ark.env \
   -e CLAUDE_CODE_MAX_OUTPUT_TOKENS=32000 \
   ghcr.io/yushu2606/silly_mcnulty:latest
 # 注（方舟模型规格：上下文 128k / 最大输出 32k / 最大思考 32k；TPM 5000k、RPM 30k）：
 #   CC 对未识别模型的默认 max_tokens=128000 超出方舟输出上限——须以本变量显式收敛到 32k；
 #   128k 上下文即会话窗口预算（auto-compact 在该窗口内工作）；TPM/RPM 对"小而精"规模非常宽裕。
-# 说明：宿主 .claude.json 单文件 bind（沿用冒烟阶段那份——channels 缓存已注入）
+# 说明：.claude.json 单文件 bind（沿用冒烟那份——channels 缓存已注入）。挂进容器的文件在
+#   容器内对 CC 全部可读——若其中含账号凭据，先换成最小化副本（须保留缓存注入，否则门复发）。
 # 不要设 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC（镜像已含 GB_DISK 保险）
 ```
 
@@ -45,6 +57,7 @@ HOST=127.0.0.1
 PORT=8080
 ONEBOT_WS_URLS=["ws://<NapCat 地址>:3001"]
 EOF
+# （.env 已被 .gitignore 的 .env* 覆盖；WS 地址若含 access_token 与密钥同待遇——不入库、不粘贴）
 
 uv run python bot.py          # 首次会自动装依赖
 # ✅ 期望日志：
