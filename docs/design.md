@@ -1,0 +1,120 @@
+# dxkuma-agent-channel · 设计文档 v1
+
+> **状态**：v1 草案（2026-10-14）。来源＝27 题逐题确认（2026-10-10）＋冒烟实测（2026-10-14，证据见 `experiments/smoke-channel/RESULTS-2026-10-14.md`）。仓未立 git，待归档。
+> **一句话**：给 Claude Code 做一个基于 nonebot2 ＋ OneBot v11 的 Channel，同时作为 daemon 为每个聊天创建独立工作区与会话。
+
+## 1. 定位
+
+- **产品**：迪拉熊的下一个形体——面向字面所有人（含陌生人私聊）的**虚拟人设 Agent**；公共存在，非私人工具。
+- **技术路线**：严格官方 Channel 形态（官方协议／官方 MCP／官方 settings），一切以"能被 `claude --channels` 加载"为准——这同时是将来与 reef（与 Claude Code 高度兼容的新 harness）对接的兼容面；**现在不为 reef 预置抽象**。
+- **与既有线的关系**：dxkuma-bot 不再提供任何 agentic 能力（其余功能照常）；arise 挂起；本项目独立演进。
+- **QQ 号**：新号独立（自有 NapCat 连接）；是否最终接管旧号后议。
+- **规模节奏**：小而精——初期 1-3 个群 ＋ 少量私聊，目标上限约 10 群；容量与护栏按此调优、保持可扩。
+
+## 2. 产品形态
+
+### 2.1 人格模型：一人格·多场合
+- 同一个人格设定贯穿所有聊天；每个聊天是它的"场合"，会话与上下文彼此独立。
+- **跨聊天的长期记忆属于它自己**（认识的人、经历的事），可跨场合回忆。
+- 落盘模型：**家目录**（本我层：persona、长期记忆、日记）＋ **每聊天场合工作区**（独立 cwd）＋ **本我会话**（家目录中的常驻会话，负责记忆整理与跨场合同步；场合"要记住的"经统一入口转发给它）。
+- 人格内容＝迪拉熊延续（素材沿 `dxkuma/prompt/system.md` ＋ `ARISE-MIGRATION.md` 路径改写；旧人设"禁通识/编程"的能力边界段需与新 CC 能力重对账）——**内容层另行处理**。
+
+### 2.2 行为姿态：看得见·自己定
+- **感知**：群消息**全量原文注入**（不摘要、不预筛）＋**防抖合批**（连发合并为一个回合）；@它／回复它／私聊触发必回；其余消息它看得见，**插不插话自主裁量**（频率上限在入口侧实施）。
+- **对外是"社交手"**：消息／媒体／查询／轻互动（戳、回应、点赞）；**无管理权力**（踢人、禁言等管理类不映射为工具）。
+- **对内完整 CC 能力**（文件／命令／网络／技能／长任务），受沙盒与网络白名单约束（见 §4）。
+- **AI 身份**：外部呈现（账号层）有标注；对话内**始终非 AI persona**——不主动宣称，被直接问到时以角色方式回应（应答口径写进 persona，避免临场乱答）。
+
+### 2.3 上下文与模型
+- 会话上下文：**纯 auto-compact、不干预**（不做主动轮换）；崩溃恢复用 `--resume`；连续性由家目录记忆兜底而非上下文。
+- 模型：**全场同档**（场合／本我／内部任务统一），档位作为配置项、以成本测试后定。
+- 计费与认证：**自定义 API**（自建网关，`ANTHROPIC_BASE_URL` 类）；daemon 侧做用量计账与预算护栏。
+
+## 3. 架构
+
+### 3.1 官方 Channel 协议要点（已实测确认）
+- channel ＝ 本机 stdio MCP server，由 CC 作为**子进程**拉起；声明 `capabilities.experimental["claude/channel"] = {}` 即注册通知侦听器；可选声明 `claude/channel/permission`（权限中继）。
+- 事件：`notifications/claude/channel`（`content` ＋ `meta`；meta 每键成为 `<channel>` 标签属性；键限字母/数字/下划线，连字符键被静默丢弃）。**meta 里的 `chat_id` 是模型路由回复的钥匙**（实测：模型据此自主调用 reply）。
+- 回发：标准 MCP `reply` 工具；**无 ack**（会话未注册/被拦时事件静默丢弃）→ 需在入口侧自建投递对账。
+- 加载：`claude --dangerously-load-development-channels server:<mcp.json 键名>`（预览期自建通道的唯一入口）；**仅交互式**（`-p`/Agent SDK 下该 flag 被忽略）。
+
+### 3.2 五角色拓扑（全部同机：自建 Linux 服务器）
+
+```
+统一 nonebot2 入口 ⇄ 各聊天 channel ⇄ 各场合会话（tmux 常驻 · 独立工作区）
+      ⇅ 发令/回报            ⇅ stdio（由 CC spawn）
+统一会话调控 daemon ⇄────────┘（会话/工作区：创建·恢复·销毁·健康）
+本我会话（家目录常驻 · 挂 channel · 记忆整理与转发）
+```
+
+- **统一入口**：唯一 OneBot v11 连接；收发光、防抖批投递、频率闸、审计、平台工具执行（单点）。
+- **各聊天 channel**：每聊天一个（被所属会话 spawn 的薄桥进程），经本地 IPC 连回入口交换事件与工具调用。
+- **各场合会话**：每聊天一个 tmux 常驻 CC 交互式会话，独立工作区 cwd。
+- **统一会话调控 daemon**：nonebot 进程内常驻组件；按平台无关模块编写（不 import nonebot），留将来剥离成独立进程的缝。
+- **本我会话**：家目录常驻、挂 channel。
+
+### 3.3 会话托管与容器
+- **tmux** 托管（persistent terminal）：daemon 以 `tmux new-session -d` 创建；nonebot 重启不杀会话，daemon 重启后重扫接管；必要时人可 attach 观察。
+- **UBI10 基础镜像**（构建仓 `github.com/Yushu2606/silly_mcnulty`，Actions 自动构建推送 `ghcr.io/yushu2606/silly_mcnulty`）：
+  - Claude Code 钉 **2.1.299**（官方安装脚本；禁自更新，升级＝重建镜像）；
+  - Python **3.15**（uv 0.13.0 托管；`UV_PYTHON_DOWNLOADS=manual`——`never` 会连显式安装一起拒绝）；
+  - tmux/bubblewrap 从 almalinux:10 多阶段 COPY（UBI 仓库无此二进）；**运行时依赖需显式 dnf**（libevent/ncurses-libs/systemd-libs/libcap/libselinux/libgcc——UBI 仓库有但基础镜像未预装）；
+  - ripgrep 15.2.0（官方 musl 静态，钉 sha256）；非 root 用户 `kuma`；`CLAUDE_CONFIG_DIR` 收拢登录与配置；
+  - 入口脚本：有 tty 落 bash／无 tty `sleep infinity` 保活；部署平台（command/entrypoint 字段型）command 填 `sleep infinity`。
+- **镜像/环境红线**：不设 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`（会禁用 feature-flag 拉取 → channels 不可用）；设 `CLAUDE_CODE_GB_DISK_CACHE_WHEN_TELEMETRY_OFF=1`（受限网络下读磁盘 flag 缓存）。
+
+## 4. 治理与安全
+
+- **监护人制 ＋ 危险分层**：低危动作自动放行；**高危（命令执行越界、文件越界写入、系统级）仅监护人批准**——请求推送到 owner／授权管理员私聊（含**触发上下文**：哪个聊天、谁触发），**多监护人先答生效**，超时 10 分钟默认拒绝。群管理类动作因工具面收窄不在此映射内。
+- **命令执行放行**：官方沙盒 ＋ `autoAllowBashIfSandboxed`（`failIfUnavailable: true` 必设——否则沙盒起不来会静默裸跑）。
+- **网络白名单两层**：bash 内网络走沙盒 `network.allowedDomains` ＋ `strictAllowlist`；WebFetch/WebSearch 走 permissions 的 `WebFetch(domain:…)`（不受沙盒管）。
+- **滥用防护**：**频率闸（入口侧令牌桶，参考 arise 沉默预算形态，覆盖全部触发源）× 成本预算（daemon 侧计账）分离**；黑名单＋审计日志（谁、何时、触发了什么）。PAD/意愿/情感模型**不在本项目**（拟由 CC 的用户输入前 hook 机制实现）。
+- **权限中继实现选型（待实验）**：mcp Python SDK 对未注册自定义通知会丢弃（离线已证）——实现须走「自定义通知类＋handler」或 raw JSON-RPC 变体。
+- **容器 vs 沙盒裁决点（未决）**：容器内非 root 跑 CC 沙盒有已记录硬伤（claude-code#48304 closed as not planned；`enableWeakerNestedSandbox` 对其无效）：
+  - 路线 A「容器即沙盒」（官方 devcontainer 模式）：不套内层沙盒，容器边界＋egress 防火墙——**副作用**：`sandbox+auto` 免批机制不存在，治理需另行设计；
+  - 路线 B「嵌套沙盒」：仅以 root 或社区补丁可行——与本设计（非 root）冲突。
+  - 取舍依赖 §9-1 沙盒裁决实验。
+
+## 5. 感知与投递（入口侧）
+- 防抖窗口合批 ＋ 全量原文注入；事件无 ack → 入口自建投递对账（投递记录 → reply 回报闭环）。
+- 频率闸覆盖全部触发源（@/私聊在内，常态宽裕，仅异常刷屏触顶）；黑名单与配额从紧到松可调。
+
+## 6. 实测结论摘要（2026-10-14）
+
+> 完整证据与操作细节：`experiments/smoke-channel/RESULTS-2026-10-14.md`
+
+- **四件套全绿**：①注册（dev 警告框是唯一确认框，**默认选中「1. I am using this for local development」，`Enter` 一键过**；MCP 同意框仅首次）②投递 ③**自主 reply 闭环**（模型从 meta 取 chat_id 自主回执）④协议（默认组与 legacy 组**均协商 `2025-11-25`** 且注册照常——**部署不带 `MCP_PROTOCOL_NEGOTIATION`**）。
+- **channels 门**（"not currently available"）机制与解法：门＝feature-flag `tengu_harbor`（拉取走 `api.anthropic.com`）；坑＝`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 禁拉取（claude-code#42982）＋受限网络拉不到 flags；解法＝向 `~/.claude.json` **注入 `cachedGrowthBookFeatures`**（读路径不校验身份、无年龄校验）＋ 镜像 `GB_DISK_CACHE_WHEN_TELEMETRY_OFF=1`。**"自定义 API ＋ 离线服务器 ＋ 官方 channel 形态"由此证明可行。**
+- 客户端实证：CC 2.1.299（clientInfo 声明 roots/elicitation）；spawn→首个请求近乎瞬时。
+
+## 7. 里程碑（第一版真实通道）
+
+- **M1 最小闭环**：入口收消息 → 防抖 → 路由至该聊天常驻会话（真实 channel server 替换 smoke 件）→ 自主回复 → 回发 QQ。含 daemon 起 tmux、chat_id 路由、工作区骨架。
+- **M2 治理**：权限中继（选型实验后定）、监护人制（批准请求 → 私聊）、收窄后的平台工具面。
+- **M3 多聊天＋记忆**：工作区矩阵（家目录/场合）、本我会话、"要记住的"转发、频率闸/成本计账。
+- **M4 加固**：多会话并发、崩溃恢复、审计、部署固化。
+
+每步**真机验证**（容器内、沿用 smoke 模式与证据链），不做纸上过。
+
+## 8. 范围外与另行
+
+- PAD／情感／意愿模型（拟由 CC 用户输入前 hook 实现，与本项目无关）。
+- 人格内容层（persona 迁移写作、家目录与 CLAUDE.md 模板）。
+- reef 对接（纯官方契约，将来由 reef 侧承担）。
+
+## 9. 待决清单
+
+1. **沙盒裁决实验**（容器即沙盒 vs 嵌套）——决定 M2 治理形态；
+2. **本仓托管与协作栈**（GitHub 新仓／GRASP-nostr 二选一）＋ `git init`；
+3. 会话↔channel 的 **chat_id 绑定**实测（daemon spawn 会话时的 env 继承链）；
+4. **多会话并发**路由实测（可在 M3 自然覆盖）；
+5. 权限中继的 SDK 路线实测（§4）。
+
+## 附 A. 关键事实速查（实现期红线）
+
+- 协议：Python 侧钉 `mcp<2`（1.30.0）；请求新修订时 SDK 自动降级应答 `2025-11-25`。
+- uv：镜像内 `UV_PYTHON_DOWNLOADS=manual`；`never` 会拒显式安装。
+- 平台字段：`command=sleep infinity`；entrypoint 可留空（镜像自带）。
+- 多写手纪律：silly_mcnulty 构建仓动前先 `git log/fetch`。
+- 日志阅读：JSON-RPC 帧转录与业务行交错属正常；旧版 smoke 的 `waiting_for_first_request` 是假信号（新版已修）。
+- 受限网络下所有"要拉官方资源"的环节都要先问：能不能经缓存/镜像/中转过（本环境已验证的路径优先）。
