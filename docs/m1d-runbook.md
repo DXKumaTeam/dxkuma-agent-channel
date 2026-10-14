@@ -23,15 +23,20 @@ git clone nostr://dxkuma.bot/relay.ngit.dev/dxkuma-agent-channel /opt/agent-chan
 - 镜像：`ghcr.io/yushu2606/silly_mcnulty:latest`
 - 命令：`sleep infinity`（保活；入口留空）
 - 重启策略：总是
+- 端口：`127.0.0.1:18080 → 8080`（仅当 OneBot 端需从容器外连入时；建议只绑本机，宿主端口避开 dxkuma-bot 的 8080）
 - 挂载：
   - 宿主目录 `/opt/agent-channel` → `/opt/agent-channel`
   - 卷 `kuma-claude-config` → `/home/kuma/.claude-config`
   - 宿主 `.claude.json`（单文件）→ `/home/kuma/.claude.json`——沿用冒烟那份（channels 缓存已注入）
-- 环境变量（无密钥）：
+- 环境变量（方舟 key 不放这里，见 1B）：
   - `ANTHROPIC_BASE_URL` = `https://ark.cn-beijing.volces.com/api/compatible`
     （官方 Messages API 文档示例端点为 `…/api/compatible/v1/messages`，CC 会自行追加 `/v1/messages`；
     文档：https://docs.volcengine.com/docs/ark/messages-api ）
   - `CLAUDE_CODE_MAX_OUTPUT_TOKENS` = `32000`
+  - `DRIVER` = `~fastapi`（仅 OneBot 适配器；dxkuma-bot 的 `~httpx+~websockets` 是 QQ 官方适配器需要，本项目不用）
+  - `HOST` = `0.0.0.0`（容器内绑定；OneBot 端连入需要——可达性由网络层收口）
+  - `PORT` = `8080`
+  - `ONEBOT_V11_ACCESS_TOKEN` = `<给 OneBot 端反向连接用的令牌>`（适配器 2.4.6 的别名名；对应 dxkuma-bot 的 onebot.token；口令级别——不入库、不粘贴）
 
 注（方舟模型规格：上下文 128k / 最大输出 32k / 最大思考 32k；TPM 5000k、RPM 30k）：CC 对未识别
 模型的默认 max_tokens=128000 超出方舟输出上限——须以本变量显式收敛到 32k；128k 上下文即会话窗口
@@ -77,27 +82,25 @@ docker run -d --name kuma-agent \
 # 命令行里没有明文（history/粘贴安全）；env-file 挡不住 inspect。
 ```
 
-## 2. 容器内：配 OneBot 连接并起入口
+## 2. 起入口（OneBot 端反向连入）
+
+（bot 配置项见 §1 环境变量：driver / host / port / onebot_access_token——与 dxkuma-bot 的对应项对齐；
+ nonebot 原生读取环境变量，无需配置文件；改动 = 改 1Panel 环境变量并重建容器。）
 
 ```bash
 docker exec -it kuma-agent bash
 cd /opt/agent-channel
 
-# nonebot 的 OneBot 适配器连接配置（NapCat 正向 WS 地址；与 dxkuma-bot 同款写法）
-cat > .env <<'EOF'
-DRIVER=~fastapi
-HOST=127.0.0.1
-PORT=8080
-ONEBOT_WS_URLS=["ws://<NapCat 地址>:3001"]
-EOF
-# （.env 已被 .gitignore 的 .env* 覆盖；WS 地址若含 access_token 与密钥同待遇——不入库、不粘贴）
-
 uv run python bot.py          # 首次会自动装依赖
 # ✅ 期望日志：
 #   Succeeded to load plugin "agent_channel"
 #   [agent_channel] 入口已监听 127.0.0.1:8791（防抖窗口 0.8s）
-#   （以及 OneBot 适配器的连接日志）
+#   （OneBot 端连入后：OneBot V11 | Bot <QQ号> connected）
 ```
+
+OneBot 端（新号的 NapCat/Lagrange）：加一个**反向 WS** 客户端——与 dxkuma-bot 相同方向（OneBot 端连入 bot）：
+`ws://<bot 可达地址>:8080/onebot/v11/ws`，令牌填 `ONEBOT_V11_ACCESS_TOKEN` 的值；
+NapCat 与 bot 不在同一 docker 网络时，用 §1 的端口映射 + 宿主可达地址。
 
 ## 3. 为该聊天起 CC 会话（daemon ensure）
 
@@ -136,7 +139,7 @@ docker exec -it kuma-agent tmux attach -t <kuma-xxx>
 | 群里回复出现 | ✅ **M1 最小闭环达成** |
 | bot.py 日志 "无桥连接" | 第 3 步没跑或桥未连上（桥日志查 `ingress_connected`） |
 | CC 里无事件 | 桥 `event_send` 有但 CC 无感 → 检查 dev 警告框是否已在会话内确认 |
-| 回发失败 | bot.py 日志 "无在线 bot" → NapCat WS 未连上（查 .env 的 ONEBOT_WS_URLS） |
+| 回发失败 | bot.py 日志 "无在线 bot" → OneBot 端未连入（查 ONEBOT_V11_ACCESS_TOKEN、反向 WS 地址与端口可达性） |
 
 ## 6. 记录表（回填）
 
