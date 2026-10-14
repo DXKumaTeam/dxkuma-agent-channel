@@ -105,11 +105,11 @@
 ## 9. 待决清单
 
 1. **沙盒裁决实验**（容器即沙盒 vs 嵌套）——决定 M2 治理形态；
-2. **本仓托管与协作栈**（GitHub 新仓／GRASP-nostr 二选一）＋ `git init`；
+2. ~~本仓托管与协作栈~~ **已定并完成（2026-10-14）**：GRASP/nostr——dev@dxkuma.bot 身份建仓；relay.ngit.dev ＋ gitnostr.com ＋ code.srcz.one 三家 grasp；公开；
 3. 会话↔channel 的 **chat_id 绑定**实测（daemon spawn 会话时的 env 继承链）；
 4. **多会话并发**路由实测（可在 M3 自然覆盖）；
 5. 权限中继的 SDK 路线实测（§4）；
-6. **方舟 Message API 兼容性实测**（上线前必过）：CC 2.1.299 请求携带的专有扩展字段——`context_management` / `safeguards` / `output_config` / `thinking`、messages 内 `role:"system"` 消息——方舟兼容层是否全部接受（400 即定位）；参考 `experiments/prompt-capture/RESULTS-2026-10-14.md` 的字段清单对照。
+6. ~~方舟 Message API 兼容性实测~~ **已测通过（2026-10-14，完全正常）**：CC 2.1.299 的全部专有扩展字段（`context_management` / `safeguards` / `output_config` / `thinking`、messages 内 `role:"system"` 消息）均被方舟兼容层接受。
 
 ## 附 A. 关键事实速查（实现期红线）
 
