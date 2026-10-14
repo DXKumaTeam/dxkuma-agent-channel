@@ -14,21 +14,59 @@ git clone nostr://dxkuma.bot/relay.ngit.dev/dxkuma-agent-channel /opt/agent-chan
 # 之后的更新：git -C /opt/agent-channel pull
 ```
 
-## 1. 起容器（挂载：仓库 + 配置卷）
+## 1. 起容器（1Panel WebUI；挂载：仓库 + 配置卷）
+
+（1Panel「创建容器」表单没有 env-file 入口——键值对字段即其等价物；`env_file:` 只属「编排」(compose)
+体系。密钥推荐根本不进 env：见 1B。公开仓提示：文中 key 位置均为占位符，真值不得写入本仓任何文件。）
+
+1Panel → 容器 → 创建容器：
+- 镜像：`ghcr.io/yushu2606/silly_mcnulty:latest`
+- 命令：`sleep infinity`（保活；入口留空）
+- 重启策略：总是
+- 挂载：
+  - 宿主目录 `/opt/agent-channel` → `/opt/agent-channel`
+  - 卷 `kuma-claude-config` → `/home/kuma/.claude-config`
+  - 宿主 `.claude.json`（单文件）→ `/home/kuma/.claude.json`——沿用冒烟那份（channels 缓存已注入）
+- 环境变量（无密钥）：
+  - `ANTHROPIC_BASE_URL` = `https://ark.cn-beijing.volces.com/api/compatible`
+    （官方 Messages API 文档示例端点为 `…/api/compatible/v1/messages`，CC 会自行追加 `/v1/messages`；
+    文档：https://docs.volcengine.com/docs/ark/messages-api ）
+  - `CLAUDE_CODE_MAX_OUTPUT_TOKENS` = `32000`
+
+注（方舟模型规格：上下文 128k / 最大输出 32k / 最大思考 32k；TPM 5000k、RPM 30k）：CC 对未识别
+模型的默认 max_tokens=128000 超出方舟输出上限——须以本变量显式收敛到 32k；128k 上下文即会话窗口
+预算（auto-compact 在该窗口内工作）；TPM/RPM 对"小而精"规模非常宽裕。
+挂进容器的文件在容器内对 CC 全部可读——`.claude.json` 若含账号凭据，先换最小化副本（须保留缓存
+注入，否则门复发）。不要设 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`（镜像已含 GB_DISK 保险）。
+
+### 1B. 密钥：`apiKeyHelper`（推荐——密钥不进任何 env；本机 2.1.299 已实测）
+
+容器起来后、**§3 首次启动 CC 之前**，1Panel → 容器 → 终端（默认 kuma 身份）执行一次：
 
 ```bash
-# 密钥卫生（公开仓：<方舟 key> 只是占位符——真值不得写入本仓任何文件）：
-#   真值只落宿主 0600 文件、经 --env-file 注入——命令行里没有明文（不进 shell history、
-#   整条命令可安全粘贴排查）；但 env-file 挡不住 `podman inspect`（值仍持久进容器配置）——
-#   贴命令可以，贴 inspect / `env` 输出不行。若走部署面板 env 字段：值存面板侧，
-#   先确认其访问范围与日志。正式部署时换 podman secret + settings.json 的 apiKeyHelper
-#   （密钥不进环境、不进 inspect；切换后发条消息验证）。
-mkdir -p ~/.config/kuma
-read -rsp '方舟 key（不回显）: ' ARK_KEY; echo
-(umask 077; printf 'ANTHROPIC_API_KEY=%s\n' "$ARK_KEY" > ~/.config/kuma/ark.env)
-unset ARK_KEY
+umask 077
+read -rsp '方舟 key（不回显）: ' K; printf '%s' "$K" > /home/kuma/.claude-config/ark.key; unset K; echo ok
+printf '%s\n' '{"apiKeyHelper": "cat /home/kuma/.claude-config/ark.key"}' > /home/kuma/.claude-config/settings.json
+# （settings.json 若已存在且有其他内容，把 apiKeyHelper 这一项手工并进去）
+```
 
-podman run -d --name kuma-agent \
+原理与实测：CC 调 helper 取认证值——本机（claude 2.1.299 + 本地捕获服务器）实测其输出**同时**以
+`x-api-key` 与 `Authorization: Bearer` 两种头发送：官方 Messages API 文档示例用 `x-api-key`，此前
+冒烟链路用 Bearer（`ANTHROPIC_AUTH_TOKEN`）——双头对两种校验形态都能命中。密钥由此不进容器 env /
+`docker inspect` / 1Panel 表单与库 / shell history。
+
+兜底（首条消息若报认证错）：在 1A 环境变量里补 `ANTHROPIC_AUTH_TOKEN=<方舟 key>`（冒烟已证形式；
+官方文档形态对应 `ANTHROPIC_API_KEY`——同一把 key 的两种带头方式，**只设其一**、不要同设），按需
+重建容器；其泄露面 = 容器 inspect + 1Panel 库/界面（env-file 同样挡不住 inspect；WebUI 输入不经
+shell history）。
+（若容器终端为 root 身份，属主可能不对，补：`chown kuma:kuma /home/kuma/.claude-config/ark.key /home/kuma/.claude-config/settings.json`。）
+
+### 1C. CLI 等价（podman/docker，供脚本化参考）
+
+```bash
+read -rsp '方舟 key（不回显）: ' ARK_KEY; echo
+(umask 077; printf 'ANTHROPIC_AUTH_TOKEN=%s\n' "$ARK_KEY" > ~/.config/kuma/ark.env); unset ARK_KEY
+docker run -d --name kuma-agent \
   -v /opt/agent-channel:/opt/agent-channel \
   -v kuma-claude-config:/home/kuma/.claude-config \
   -v <宿主 .claude.json 所在目录>:/home/kuma/.claude.json \
@@ -36,18 +74,13 @@ podman run -d --name kuma-agent \
   --env-file ~/.config/kuma/ark.env \
   -e CLAUDE_CODE_MAX_OUTPUT_TOKENS=32000 \
   ghcr.io/yushu2606/silly_mcnulty:latest
-# 注（方舟模型规格：上下文 128k / 最大输出 32k / 最大思考 32k；TPM 5000k、RPM 30k）：
-#   CC 对未识别模型的默认 max_tokens=128000 超出方舟输出上限——须以本变量显式收敛到 32k；
-#   128k 上下文即会话窗口预算（auto-compact 在该窗口内工作）；TPM/RPM 对"小而精"规模非常宽裕。
-# 说明：.claude.json 单文件 bind（沿用冒烟那份——channels 缓存已注入）。挂进容器的文件在
-#   容器内对 CC 全部可读——若其中含账号凭据，先换成最小化副本（须保留缓存注入，否则门复发）。
-# 不要设 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC（镜像已含 GB_DISK 保险）
+# 命令行里没有明文（history/粘贴安全）；env-file 挡不住 inspect。
 ```
 
 ## 2. 容器内：配 OneBot 连接并起入口
 
 ```bash
-podman exec -it kuma-agent bash
+docker exec -it kuma-agent bash
 cd /opt/agent-channel
 
 # nonebot 的 OneBot 适配器连接配置（NapCat 正向 WS 地址；与 dxkuma-bot 同款写法）
@@ -70,12 +103,12 @@ uv run python bot.py          # 首次会自动装依赖
 
 ```bash
 # 另开一个 exec；chat_id 用群号：g:<群号>
-podman exec -it kuma-agent bash -lc 'cd /opt/agent-channel && \
+docker exec -it kuma-agent bash -lc 'cd /opt/agent-channel && \
   DXKUMA_HOME=/home/kuma/.kuma uv run python plugins/agent_channel/daemon.py ensure "g:<群号>"'
 # ✅ 输出 created:true + 工作区路径；该工作区 .mcp.json 已指向桥并注入 DXKUMA_CHAT_ID
 
 # 首次进 CC 会话过两个框（一次性）：
-podman exec -it kuma-agent bash -lc 'tmux attach -t $(tmux ls | grep kuma- | head -1 | cut -d: -f1)'
+docker exec -it kuma-agent bash -lc 'tmux attach -t $(tmux ls | grep kuma- | head -1 | cut -d: -f1)'
 #  1) MCP 同意框（"使用此 MCP 服务器"）
 #  2) dev 警告框 —— 直接 Enter（默认选中"我正在使用此进行本地开发"）
 # 分离：Ctrl-b d
@@ -88,9 +121,9 @@ podman exec -it kuma-agent bash -lc 'tmux attach -t $(tmux ls | grep kuma- | hea
 ```bash
 # 入口侧（bot.py 的输出里）：防抖批投递日志；无桥时会 warn "无桥连接"
 # 桥侧（CC 的 debug 日志）：/home/kuma/.claude-config/debug/*.txt 里 "event_send"
-podman exec kuma-agent bash -lc 'tail -5 /home/kuma/.claude-config/debug/*.txt 2>/dev/null'
+docker exec kuma-agent bash -lc 'tail -5 /home/kuma/.claude-config/debug/*.txt 2>/dev/null'
 # CC 会话屏幕（应能看到事件与它的自主回复动作）：
-podman exec -it kuma-agent tmux attach -t <kuma-xxx>
+docker exec -it kuma-agent tmux attach -t <kuma-xxx>
 ```
 
 **期望链条**：群消息 →（防抖 0.8s 合批）→ 桥 `event_send` → CC 收到 `<channel …>` 事件 →
