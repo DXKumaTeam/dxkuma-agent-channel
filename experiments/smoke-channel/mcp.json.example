@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "smoke-channel": {
+      "command": "uv",
+      "args": ["run", "--no-project", "--with", "mcp<2", "python", "/opt/smoke/smoke_channel.py"],
+      "env": { "SMOKE_PUSH_INTERVAL": "15" }
+    }
+  }
+}
