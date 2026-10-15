@@ -32,19 +32,20 @@ git clone nostr://dxkuma.bot/relay.ngit.dev/dxkuma-agent-channel /opt/agent-chan
   - `ANTHROPIC_BASE_URL` = `https://ark.cn-beijing.volces.com/api/compatible`
     （官方 Messages API 文档示例端点为 `…/api/compatible/v1/messages`，CC 会自行追加 `/v1/messages`；
     文档：https://docs.volcengine.com/docs/ark/messages-api ）
-  - `CLAUDE_CODE_MAX_OUTPUT_TOKENS` = `32000`
+  - `CLAUDE_CODE_MAX_OUTPUT_TOKENS` = `131072`（当前模型输出/思考各 256k；thinking 与回复共享该额度——旧 32k 输出模型的 32000 收敛已放宽）
   - `ANTHROPIC_MODEL` = `<你方舟账号已开通的模型 ID>`（**403 `AccessDenied`（"…do not have access to the requested resource / messages_api"）= 该 Key 对请求的模型无访问权**——首跑实测：没设/设错即 403，换对模型即通；非密钥/端点问题）
   - `ANTHROPIC_DEFAULT_HAIKU_MODEL` = `<后台小任务模型 ID>`（建议一并设；没有小模型就填与主模型相同）
-  - `CLAUDE_CODE_MAX_CONTEXT_TOKENS` = `131072`（128k 窗口；方舟模型 ID 不在 CC 注册表，不设则按 200k 假设——"Model … isn't recognized · context assumed to be 200k tokens"告警的正解）
+  - `CLAUDE_CODE_MAX_CONTEXT_TOKENS` = `1048576`（1024k 窗口；方舟模型 ID 不在 CC 注册表，不设则按 200k 假设——"Model … isn't recognized · context assumed to be 200k tokens"告警的正解）
   - `MCP_TIMEOUT` = `120000`（毫秒；CC 对 MCP server 启动的容忍，默认 `30000`——桥冷启动超时的保险，见 §2B）
   - `DRIVER` = `~fastapi`（仅 OneBot 适配器；dxkuma-bot 的 `~httpx+~websockets` 是 QQ 官方适配器需要，本项目不用）
   - `HOST` = `0.0.0.0`（容器内绑定；OneBot 端连入需要——可达性由网络层收口）
   - `PORT` = `8080`
   - `ONEBOT_V11_ACCESS_TOKEN` = `<给 OneBot 端反向连接用的令牌>`（适配器 2.4.6 的别名名；对应 dxkuma-bot 的 onebot.token；口令级别——不入库、不粘贴）
 
-注（方舟模型规格：上下文 128k / 最大输出 32k / 最大思考 32k；TPM 5000k、RPM 30k）：CC 对未识别
-模型的默认 max_tokens=128000 超出方舟输出上限——须以本变量显式收敛到 32k；128k 上下文即会话窗口
-预算（auto-compact 在该窗口内工作）；TPM/RPM 对"小而精"规模非常宽裕。
+注（当前模型规格：上下文 1024k / 最大输出 256k / 最大思考 256k）：会话窗口预算=1024k（auto-compact
+在该窗口内工作；未识别模型的默认假设只有 200k，务必设 `CLAUDE_CODE_MAX_CONTEXT_TOKENS`）；输出与
+思考各 256k——`CLAUDE_CODE_MAX_OUTPUT_TOKENS=131072` 给 thinking+回复留共享额度（不设即默认 128000，
+均远低于 256k 上限、无超限风险）。
 挂进容器的文件在容器内对 CC 全部可读——`.claude.json` 若含账号凭据，先换最小化副本（须保留缓存
 注入，否则门复发）。不要设 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`（镜像已含 GB_DISK 保险）。
 
@@ -166,7 +167,7 @@ docker exec -it dxkuma-agent tmux attach -t <kuma-xxx>
 | CC 里无事件 | 桥 `event_send` 有但 CC 无感 → 检查 dev 警告框是否已在会话内确认 |
 | 回发失败 | bot.py 日志 "无在线 bot" → OneBot 端未连入（查 ONEBOT_V11_ACCESS_TOKEN、反向 WS 地址与端口可达性） |
 | CC 报 `API Error: 403 AccessDenied（…messages_api）` | **模型**不在该 Key 可用范围 → 换账号已开通的模型 ID（`ANTHROPIC_MODEL`）——非密钥/端点问题（首跑实测） |
-| CC 告警 "Model … isn't recognized · context assumed to be 200k tokens" | 预期（方舟模型 ID 不在 CC 注册表）→ `CLAUDE_CODE_MAX_CONTEXT_TOKENS=131072` 校正窗口 |
+| CC 告警 "Model … isn't recognized · context assumed to be 200k tokens" | 预期（方舟模型 ID 不在 CC 注册表）→ `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576` 校正窗口 |
 
 ## 6. 记录表（2026-10-15 首跑回填）
 
