@@ -1,0 +1,33 @@
+# dxkuma-agent 容器 compose 模板（E3 第 2 项：seccomp=unconfined）
+# 用途：1Panel「编排」→ 创建新编排，粘贴本文件并替换 <占位符>（真值只落服务器，勿提交回仓库）。
+# 与现表单单的唯一差异＝ security_opt 一行；其余字段照现状抄。apiKeyHelper 在配置卷内，不放这里。
+services:
+  dxkuma-agent:
+    image: ghcr.io/yushu2606/silly_mcnulty:latest
+    container_name: dxkuma-agent
+    command: ["sleep", "infinity"]
+    restart: always
+    security_opt:
+      - seccomp:unconfined        # ← E3 关键项：放行容器内新建 userns（bwrap 嵌套沙盒的前提）
+    ports:
+      - "127.0.0.1:18080:8080"    # 按现状调整；仅 OneBot 端需从容器外连入时需要
+    volumes:
+      - /opt/agent-channel:/opt/agent-channel
+      - kuma-claude-config:/home/kuma/.claude-config
+      - "<宿主 .claude.json 所在目录>/.claude.json:/home/kuma/.claude.json"
+    environment:
+      ANTHROPIC_BASE_URL: "<方舟 Anthropic 兼容端点>"
+      ANTHROPIC_MODEL: "<方舟模型 ID>"
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: "<小模型 ID（可与主模型相同）>"
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: "131072"
+      CLAUDE_CODE_MAX_CONTEXT_TOKENS: "1048576"
+      MCP_TIMEOUT: "120000"
+      ENABLE_TOOL_SEARCH: "true"
+      DRIVER: "~fastapi"
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      ONEBOT_V11_ACCESS_TOKEN: "<OneBot 令牌>"
+# 迁移注意：
+# 1) 先停/删旧容器（同名会冲突）；卷 kuma-claude-config 与宿主 bind 均保留，不丢数据；
+# 2) 起新容器后重跑 probe.sh → 期待 unshare/bwrap 两行转 OK；
+# 3) 若表单里已能设 seccomp（少数版本有），则无需走 compose。

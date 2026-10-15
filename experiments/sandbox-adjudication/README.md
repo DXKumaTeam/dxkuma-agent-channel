@@ -29,6 +29,9 @@ cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null || echo "（无此键
 - 若**内核侧允许**（max>0；无此键或=1）而 unshare 仍 EPERM → 拦在**容器 seccomp** → 走 E3 第 2 项；
 - 若内核侧禁（max=0 或 clone=0）→ 属**宿主内核级**，容器内无解 → 见 E3 第 4 项。
 
+**鉴别结论（2026-10-15）**：`max_user_namespaces=30550`（允许）、无 Debian 限制键 → **拦在容器 seccomp**，
+选定 E3 第 2 项（`seccomp=unconfined`）；compose 模板见 `compose.kuma-agent.example.yml`。
+
 ## 1. 实验启动方式（不动生产配置）
 
 ```bash
