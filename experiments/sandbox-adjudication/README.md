@@ -32,6 +32,7 @@ cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null || echo "（无此键
 **鉴别结论（2026-10-15）**：`max_user_namespaces=30550`（允许）、无 Debian 限制键 → **拦在容器 seccomp**，
 选定 E3 第 2 项（`seccomp=unconfined`）；compose 模板见 `compose.kuma-agent.example.yml`。
 **宿主预验证（2026-10-15）**：`docker run --rm --security-opt seccomp=unconfined <镜像> unshare -U true` → **OK（钥匙有效）** → 进入重建与 E2。
+**重建后复验（2026-10-15，新容器）**：`Seccomp: 0`、`unshare OK`、**`bwrap-proc` 也 OK**（挂新 /proc 可行）——此前两形态失败皆为 userns 被禁的连锁，`enableWeakerNestedSandbox` 可能无需启用 → E2 改为**先试 b1 更强档**。
 
 ## 1. 实验启动方式（不动生产配置）
 
@@ -53,9 +54,14 @@ tmux capture-pane -pt sandbox-lab -e -S -300 > obs/E1-start.txt
 - 让它运行 `curl -sS https://example.com | head -1` → 同上；
 - 若 `failIfUnavailable: true` 生效：记录 CC 对"沙盒不可用"的处置原文（拒绝执行/告警）。
 
-## 3. E2 路线 B 修正（`enableWeakerNestedSandbox=true`）
+## 3. E2 路线 B 验证（**先 b1 更强档；失败再退 b2**）
 
-改指 `lab-settings.b2.json` 重启（同 §1 步骤）：
+重建容器后 `bwrap-proc` 已 OK（见 0b 复验），故**先试 `lab-settings.b1.json`**（fresh /proc、不弱化）：
+
+- 若沙盒正常起步且四观察全对 → **b1 成立**：生产用 b1，隔离最强、`enableWeakerNestedSandbox` 无需启用；
+- 若沙盒报 proc 挂载类错误（`Can't mount proc on /newroot/proc`）→ 换 `lab-settings.b2.json` 重跑同四观察 → **b2 成立**（弱化档，记录差异）。
+
+以下四观察对 b1/b2 同套：
 
 - **沙盒起步**：`/sandbox` Dependencies 面板（bwrap/socat/rg 应 ✓；可选 seccomp 缺失属正常）；`echo hi` 应被**自动放行**（auto-allow）；
 - **文件边界**：让它写工作区外（如 `/etc/xx`、`~/xx`）→ 预期被拒；记录报错原文；
