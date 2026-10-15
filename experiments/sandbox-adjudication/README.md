@@ -65,7 +65,7 @@ tmux capture-pane -pt sandbox-lab -e -S -300 > obs/E1-start.txt
 
 按代价从低到高：
 
-1. **表单里找安全字段**：看「创建容器」是否有 seccomp/安全选项字段（多数版本没有）；
+1. **表单里找安全字段**：看「创建容器」是否有 seccomp/安全选项字段（多数版本没有）。**2026-10-15 确认：仅见「特权模式」开关，无 seccomp 字段** → 正式路径走第 2 项；
 2. **`seccomp=unconfined`**（标准解法；容器其余隔离全保留）：1Panel 表单若无该字段，走「编排」(compose) 重建该容器，加 `security_opt: ["seccomp:unconfined"]`（1Panel 应用商店包即此写法，如 photoprism 模板）；
 3. **特权模式**（仅作诊断对照）：记录 unshare 是否恢复；**生产不宜**——特权＝放弃容器边界（设备全开、seccomp/apparmor 全关），与"容器即外层边界"前提冲突；
 4. **内核侧禁用时**（0b 读数为禁）：需**宿主级** sysctl 放开（`kernel.unprivileged_userns_clone=1` / `user.max_user_namespaces>0`）——**全局安全代价，须另行拍板**；不放开则路线 B 不可行。
