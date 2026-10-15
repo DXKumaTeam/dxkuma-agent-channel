@@ -14,6 +14,21 @@ bash probe.sh 2>&1 | tee obs/E0-probe.txt
 
 E0 预期关键点：`bwrap --proc` 最小复现报 `Operation not permitted`（原状失败）；`unshare -U` 与 seccomp 行的结果记录在案。
 
+### 0b. E0 首跑结果（2026-10-15）与两步鉴别
+
+首跑（obs/E0-probe.txt）：`Seccomp: 2`（容器被 seccomp 过滤，1 个 filter）；`unshare -U` → `Operation not permitted`；
+bwrap 两形态同报 "No permissions to creating new namespace"；uid_map＝`0 0 4294967295`（容器未做 userns 重映射）；
+apparmor 键不存在。→ **非特权 userns 在容器内被禁**，但"谁在拦"（容器 seccomp vs 宿主内核）需鉴别：
+
+```bash
+# 补充预检（已并入 probe.sh，重跑即采集）
+cat /proc/sys/user/max_user_namespaces           # 0（或极小）＝内核侧禁
+cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null || echo "（无此键＝非 Debian 系补丁内核）"
+```
+
+- 若**内核侧允许**（max>0；无此键或=1）而 unshare 仍 EPERM → 拦在**容器 seccomp** → 走 E3 第 2 项；
+- 若内核侧禁（max=0 或 clone=0）→ 属**宿主内核级**，容器内无解 → 见 E3 第 4 项。
+
 ## 1. 实验启动方式（不动生产配置）
 
 ```bash
@@ -43,14 +58,17 @@ tmux capture-pane -pt sandbox-lab -e -S -300 > obs/E1-start.txt
 - **网络白名单**：`curl -sS https://example.com | head -1`（在 allowlist）应通；`curl -sS https://www.baidu.com`（不在）应被拒且提示被拒主机——记录两条原文；
 - **手改一次**：`excludedCommands` 加一条（如 `"echo *"`）重启，观察该命令改走审批流（无人值守下会挂起——这正是 M2 权限中继要接的口位）；记录 auto-allow 下仍会走审批的情形（文档列举：deny 规则、`rm` 关键路径、内容级 ask 规则如 `Bash(git push *)`、`VAR=x cmd` 形态等）。
 
-## 4. E3（仅当 E2 仍失败）容器侧配置变体
+## 4. E3 容器侧配置变体（逐项、每轮只改一个变量后重跑 probe 的 userns/bwrap 两行）
 
-在 1Panel 给该容器逐项试（每轮只改一个变量、重复 E2 最小用例）：
+按代价从低到高：
 
-1. seccomp 放行（若平台有该字段 / `--security-opt seccomp=unconfined` 等价物）；
-2. 其它 userns 相关选项。
+1. **表单里找安全字段**：看「创建容器」是否有 seccomp/安全选项字段（多数版本没有）；
+2. **`seccomp=unconfined`**（标准解法；容器其余隔离全保留）：1Panel 表单若无该字段，走「编排」(compose) 重建该容器，加 `security_opt: ["seccomp:unconfined"]`（1Panel 应用商店包即此写法，如 photoprism 模板）；
+3. **特权模式**（仅作诊断对照）：记录 unshare 是否恢复；**生产不宜**——特权＝放弃容器边界（设备全开、seccomp/apparmor 全关），与"容器即外层边界"前提冲突；
+4. **内核侧禁用时**（0b 读数为禁）：需**宿主级** sysctl 放开（`kernel.unprivileged_userns_clone=1` / `user.max_user_namespaces>0`）——**全局安全代价，须另行拍板**；不放开则路线 B 不可行。
 
-记录哪一项解封；若平台不支持任何一项 → 判路线 B 不可行。
+每项记录：改动 → probe 结果 → 若恢复则续做 E2 全套。
+（建议合并动作：本容器后续"拉新镜像重建"时顺带带上 E3 的配置，一次重建两件事。）
 
 ## 5. E4 路线 A 对照（容器即沙盒）
 
