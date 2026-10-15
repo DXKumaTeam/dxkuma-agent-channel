@@ -33,6 +33,10 @@ git clone nostr://dxkuma.bot/relay.ngit.dev/dxkuma-agent-channel /opt/agent-chan
     （官方 Messages API 文档示例端点为 `…/api/compatible/v1/messages`，CC 会自行追加 `/v1/messages`；
     文档：https://docs.volcengine.com/docs/ark/messages-api ）
   - `CLAUDE_CODE_MAX_OUTPUT_TOKENS` = `32000`
+  - `ANTHROPIC_MODEL` = `<你方舟账号已开通的模型 ID>`（**403 `AccessDenied`（"…do not have access to the requested resource / messages_api"）= 该 Key 对请求的模型无访问权**——首跑实测：没设/设错即 403，换对模型即通；非密钥/端点问题）
+  - `ANTHROPIC_DEFAULT_HAIKU_MODEL` = `<后台小任务模型 ID>`（建议一并设；没有小模型就填与主模型相同）
+  - `CLAUDE_CODE_MAX_CONTEXT_TOKENS` = `131072`（128k 窗口；方舟模型 ID 不在 CC 注册表，不设则按 200k 假设——"Model … isn't recognized · context assumed to be 200k tokens"告警的正解）
+  - `MCP_TIMEOUT` = `120000`（毫秒；CC 对 MCP server 启动的容忍，默认 `30000`——桥冷启动超时的保险，见 §2B）
   - `DRIVER` = `~fastapi`（仅 OneBot 适配器；dxkuma-bot 的 `~httpx+~websockets` 是 QQ 官方适配器需要，本项目不用）
   - `HOST` = `0.0.0.0`（容器内绑定；OneBot 端连入需要——可达性由网络层收口）
   - `PORT` = `8080`
@@ -102,6 +106,27 @@ OneBot 端（新号的 NapCat/Lagrange）：加一个**反向 WS** 客户端—�
 `ws://<bot 可达地址>:8080/onebot/v11/ws`，令牌填 `ONEBOT_V11_ACCESS_TOKEN` 的值；
 NapCat 与 bot 不在同一 docker 网络时，用 §1 的端口映射 + 宿主可达地址。
 
+## 2B. 桥依赖预热 + uv 镜像源（一次性；防"无桥连接"）
+
+（背景：桥由 CC 以 `uv run --no-project --with "mcp<2"` 拉起；新容器 uv 缓存为空时冷下载会超 CC 的
+ MCP 启动容忍（默认 30s，`MCP_TIMEOUT` 可放宽），现象=入口日志"无桥连接，丢弃"且会话里 MCP 启动失败。
+ 注意 CC spawn 桥时 cwd=聊天工作区——**吃不到仓库 pyproject 里配的清华源**，故先给容器补用户级镜像再预热。）
+
+```bash
+# 容器内（§2 的 shell 里直接跑）：
+mkdir -p ~/.config/uv
+cat > ~/.config/uv/uv.toml <<'EOF'
+[[index]]
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+default = true
+EOF
+
+# 预热（第一遍下载依赖、第二遍应秒回；与 CC 的 spawn 共用同一份缓存）
+uv run --no-project --with "mcp<2" python -c "import mcp, anyio; print('bridge deps ready')"
+```
+
+（若桥曾在超时后放弃过：`tmux kill-session -t kuma-<hash>` 后重跑 §3 的 ensure，让 CC 重新 spawn。）
+
 ## 3. 为该聊天起 CC 会话（daemon ensure）
 
 ```bash
@@ -137,20 +162,23 @@ docker exec -it dxkuma-agent tmux attach -t <kuma-xxx>
 | 现象 | 判读 |
 |---|---|
 | 群里回复出现 | ✅ **M1 最小闭环达成** |
-| bot.py 日志 "无桥连接" | 第 3 步没跑或桥未连上（桥日志查 `ingress_connected`） |
+| bot.py 日志 "无桥连接" | 第 3 步没跑、桥未连上，或**桥冷启动超时**（先跑 §2B 预热+镜像源；`MCP_TIMEOUT` 兜底）——超时后需 kill 会话再 ensure |
 | CC 里无事件 | 桥 `event_send` 有但 CC 无感 → 检查 dev 警告框是否已在会话内确认 |
 | 回发失败 | bot.py 日志 "无在线 bot" → OneBot 端未连入（查 ONEBOT_V11_ACCESS_TOKEN、反向 WS 地址与端口可达性） |
+| CC 报 `API Error: 403 AccessDenied（…messages_api）` | **模型**不在该 Key 可用范围 → 换账号已开通的模型 ID（`ANTHROPIC_MODEL`）——非密钥/端点问题（首跑实测） |
+| CC 告警 "Model … isn't recognized · context assumed to be 200k tokens" | 预期（方舟模型 ID 不在 CC 注册表）→ `CLAUDE_CODE_MAX_CONTEXT_TOKENS=131072` 校正窗口 |
 
-## 6. 记录表（回填）
+## 6. 记录表（2026-10-15 首跑回填）
 
 | # | 检查项 | 结果 |
 |---|---|---|
-| 1 | bot.py 起（插件+入口监听） | |
-| 2 | NapCat 连接（bot 在线） | |
-| 3 | daemon ensure（tmux+CC 起，两框过掉） | |
-| 4 | 群消息 → 桥 event_send | |
-| 5 | CC 自主 reply → 群收到 | |
-| 6 | 单向耗时与观感（防抖是否自然） | |
+| 1 | bot.py 起（插件+入口监听） | ✅ |
+| 2 | NapCat 连接（bot 在线） | ✅ |
+| 3 | daemon ensure（tmux+CC 起，两框过掉） | ✅ |
+| 4 | 群消息 → 桥 event_send | ✅ |
+| 5 | CC 自主 reply → 群收到 | ✅（16:21、16:22 两回合） |
+| 6 | 单向耗时与观感（防抖是否自然） | ~7s / ~15s（含防抖 0.8s）；观感可接受 |
 
 坑提示（冒烟阶段的已知项，均已在镜像/文档中处理）：channels 门（缓存注入＋变量）、dev 框默认
-Enter、平台 command 字段 `sleep infinity`。
+Enter、平台 command 字段 `sleep infinity`。首跑新增（已并入上文）：桥冷启动（§2B）、403=模型访问权、
+未识别模型窗口假设（`CLAUDE_CODE_MAX_CONTEXT_TOKENS`）。
