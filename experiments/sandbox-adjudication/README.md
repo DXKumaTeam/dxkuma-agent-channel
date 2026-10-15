@@ -31,6 +31,7 @@ cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null || echo "（无此键
 
 **鉴别结论（2026-10-15）**：`max_user_namespaces=30550`（允许）、无 Debian 限制键 → **拦在容器 seccomp**，
 选定 E3 第 2 项（`seccomp=unconfined`）；compose 模板见 `compose.kuma-agent.example.yml`。
+**宿主预验证（2026-10-15）**：`docker run --rm --security-opt seccomp=unconfined <镜像> unshare -U true` → **OK（钥匙有效）** → 进入重建与 E2。
 
 ## 1. 实验启动方式（不动生产配置）
 
