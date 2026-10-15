@@ -11,6 +11,9 @@
 环境变量：
   DXKUMA_HOME        家目录根（默认 ~/.kuma）
   DXKUMA_BRIDGE_PY   桥脚本路径（默认：本仓 bridge/channel_server.py）
+  DXKUMA_BRIDGE_PYTHON  桥的 python——默认指向镜像预装 venv
+                     （/opt/dxkuma-bridge/venv/bin/python，毫秒级 spawn）；
+                     该路径不存在时回落 `uv run --no-project --with "mcp<2"`
   DXKUMA_CLAUDE_CMD  CC 启动命令（默认 claude --dangerously-load-development-channels
                      server:dxkuma-channel）
   DXKUMA_INGRESS_HOST / DXKUMA_INGRESS_PORT  透传给桥（默认 127.0.0.1 / 8791）
@@ -32,6 +35,9 @@ from pathlib import Path
 HOME = Path(os.environ.get("DXKUMA_HOME", str(Path.home() / ".kuma")))
 _DEFAULT_BRIDGE = Path(__file__).resolve().parents[2] / "bridge" / "channel_server.py"
 BRIDGE_PY = Path(os.environ.get("DXKUMA_BRIDGE_PY", str(_DEFAULT_BRIDGE)))
+BRIDGE_PYTHON = os.environ.get(
+    "DXKUMA_BRIDGE_PYTHON", "/opt/dxkuma-bridge/venv/bin/python"
+)
 CLAUDE_CMD = os.environ.get(
     "DXKUMA_CLAUDE_CMD",
     "claude --dangerously-load-development-channels server:dxkuma-channel",
@@ -54,26 +60,29 @@ def prepare_workspace(chat_id: str) -> Path:
     """准备（幂等）工作区与 .mcp.json，返回工作区路径。"""
     ws = workspace_dir(chat_id)
     ws.mkdir(parents=True, exist_ok=True)
-    mcp = {
-        "mcpServers": {
-            "dxkuma-channel": {
-                "command": "uv",
-                "args": [
-                    "run",
-                    "--no-project",
-                    "--with",
-                    "mcp<2",
-                    "python",
-                    str(BRIDGE_PY),
-                ],
-                "env": {
-                    "DXKUMA_CHAT_ID": chat_id,
-                    "DXKUMA_INGRESS_HOST": INGRESS_HOST,
-                    "DXKUMA_INGRESS_PORT": INGRESS_PORT,
-                },
-            }
-        }
+    env = {
+        "DXKUMA_CHAT_ID": chat_id,
+        "DXKUMA_INGRESS_HOST": INGRESS_HOST,
+        "DXKUMA_INGRESS_PORT": INGRESS_PORT,
     }
+    if Path(BRIDGE_PYTHON).exists():
+        # 镜像预装的桥专用 venv（毫秒级 spawn；由 silly_mcnulty 构建）
+        server: dict = {"command": BRIDGE_PYTHON, "args": [str(BRIDGE_PY)], "env": env}
+    else:
+        # 回落 uv 临时环境（无缓存/未预热时可能超 CC 的 MCP 启动超时）
+        server = {
+            "command": "uv",
+            "args": [
+                "run",
+                "--no-project",
+                "--with",
+                "mcp<2",
+                "python",
+                str(BRIDGE_PY),
+            ],
+            "env": env,
+        }
+    mcp = {"mcpServers": {"dxkuma-channel": server}}
     (ws / ".mcp.json").write_text(
         json.dumps(mcp, indent=2, ensure_ascii=False), encoding="utf-8"
     )

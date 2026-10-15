@@ -107,14 +107,16 @@ OneBot 端（新号的 NapCat/Lagrange）：加一个**反向 WS** 客户端—�
 `ws://<bot 可达地址>:8080/onebot/v11/ws`，令牌填 `ONEBOT_V11_ACCESS_TOKEN` 的值；
 NapCat 与 bot 不在同一 docker 网络时，用 §1 的端口映射 + 宿主可达地址。
 
-## 2B. 桥依赖预热 + uv 镜像源（一次性；防"无桥连接"）
+## 2B. 桥依赖（新镜像已预装 venv——本步仅旧镜像/兜底需要）
 
-（背景：桥由 CC 以 `uv run --no-project --with "mcp<2"` 拉起；新容器 uv 缓存为空时冷下载会超 CC 的
- MCP 启动容忍（默认 30s，`MCP_TIMEOUT` 可放宽），现象=入口日志"无桥连接，丢弃"且会话里 MCP 启动失败。
- 注意 CC spawn 桥时 cwd=聊天工作区——**吃不到仓库 pyproject 里配的清华源**，故先给容器补用户级镜像再预热。）
+（自 2026-10-15 起构建的镜像预装 `/opt/dxkuma-bridge/venv`（含 `mcp<2`）——daemon 生成的 `.mcp.json`
+ 会**自动优先**直启该 venv 的 python（毫秒级 spawn）。仅当镜像较旧、该 venv 缺失时，才回落
+ `uv run --no-project --with "mcp<2"`——此时新容器冷下载可能超 CC 的 MCP 启动容忍（默认 30s，
+ `MCP_TIMEOUT` 可放宽），现象=入口日志"无桥连接，丢弃"且会话里 MCP 启动失败。
+ 注意回落路径下 CC spawn 桥时 cwd=聊天工作区——**吃不到仓库 pyproject 里配的清华源**，需先补用户级镜像再预热。）
 
 ```bash
-# 容器内（§2 的 shell 里直接跑）：
+# 旧镜像兜底（容器内，§2 的 shell 里直接跑）：
 mkdir -p ~/.config/uv
 cat > ~/.config/uv/uv.toml <<'EOF'
 [[index]]
@@ -163,7 +165,7 @@ docker exec -it dxkuma-agent tmux attach -t <kuma-xxx>
 | 现象 | 判读 |
 |---|---|
 | 群里回复出现 | ✅ **M1 最小闭环达成** |
-| bot.py 日志 "无桥连接" | 第 3 步没跑、桥未连上，或**桥冷启动超时**（先跑 §2B 预热+镜像源；`MCP_TIMEOUT` 兜底）——超时后需 kill 会话再 ensure |
+| bot.py 日志 "无桥连接" | 第 3 步没跑、桥未连上，或**桥冷启动超时**（新镜像已预装 venv、不会发生；旧镜像见 §2B；`MCP_TIMEOUT` 兜底）——超时后需 kill 会话再 ensure |
 | CC 里无事件 | 桥 `event_send` 有但 CC 无感 → 检查 dev 警告框是否已在会话内确认 |
 | 回发失败 | bot.py 日志 "无在线 bot" → OneBot 端未连入（查 ONEBOT_V11_ACCESS_TOKEN、反向 WS 地址与端口可达性） |
 | CC 报 `API Error: 403 AccessDenied（…messages_api）` | **模型**不在该 Key 可用范围 → 换账号已开通的模型 ID（`ANTHROPIC_MODEL`）——非密钥/端点问题（首跑实测） |
