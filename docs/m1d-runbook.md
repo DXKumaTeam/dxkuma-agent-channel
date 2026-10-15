@@ -71,7 +71,7 @@ shell history）。
 ```bash
 read -rsp '方舟 key（不回显）: ' ARK_KEY; echo
 (umask 077; printf 'ANTHROPIC_AUTH_TOKEN=%s\n' "$ARK_KEY" > ~/.config/kuma/ark.env); unset ARK_KEY
-docker run -d --name kuma-agent \
+docker run -d --name dxkuma-agent \
   -v /opt/agent-channel:/opt/agent-channel \
   -v kuma-claude-config:/home/kuma/.claude-config \
   -v <宿主 .claude.json 所在目录>:/home/kuma/.claude.json \
@@ -88,7 +88,7 @@ docker run -d --name kuma-agent \
  nonebot 原生读取环境变量，无需配置文件；改动 = 改 1Panel 环境变量并重建容器。）
 
 ```bash
-docker exec -it kuma-agent bash
+docker exec -it dxkuma-agent bash
 cd /opt/agent-channel
 
 uv run python bot.py          # 首次会自动装依赖
@@ -106,12 +106,12 @@ NapCat 与 bot 不在同一 docker 网络时，用 §1 的端口映射 + 宿主�
 
 ```bash
 # 另开一个 exec；chat_id 用群号：g:<群号>
-docker exec -it kuma-agent bash -lc 'cd /opt/agent-channel && \
+docker exec -it dxkuma-agent bash -lc 'cd /opt/agent-channel && \
   DXKUMA_HOME=/home/kuma/.kuma uv run python plugins/agent_channel/daemon.py ensure "g:<群号>"'
 # ✅ 输出 created:true + 工作区路径；该工作区 .mcp.json 已指向桥并注入 DXKUMA_CHAT_ID
 
 # 首次进 CC 会话过两个框（一次性）：
-docker exec -it kuma-agent bash -lc 'tmux attach -t $(tmux ls | grep kuma- | head -1 | cut -d: -f1)'
+docker exec -it dxkuma-agent bash -lc 'tmux attach -t $(tmux ls | grep kuma- | head -1 | cut -d: -f1)'
 #  1) MCP 同意框（"使用此 MCP 服务器"）
 #  2) dev 警告框 —— 直接 Enter（默认选中"我正在使用此进行本地开发"）
 # 分离：Ctrl-b d
@@ -124,9 +124,9 @@ docker exec -it kuma-agent bash -lc 'tmux attach -t $(tmux ls | grep kuma- | hea
 ```bash
 # 入口侧（bot.py 的输出里）：防抖批投递日志；无桥时会 warn "无桥连接"
 # 桥侧（CC 的 debug 日志）：/home/kuma/.claude-config/debug/*.txt 里 "event_send"
-docker exec kuma-agent bash -lc 'tail -5 /home/kuma/.claude-config/debug/*.txt 2>/dev/null'
+docker exec dxkuma-agent bash -lc 'tail -5 /home/kuma/.claude-config/debug/*.txt 2>/dev/null'
 # CC 会话屏幕（应能看到事件与它的自主回复动作）：
-docker exec -it kuma-agent tmux attach -t <kuma-xxx>
+docker exec -it dxkuma-agent tmux attach -t <kuma-xxx>
 ```
 
 **期望链条**：群消息 →（防抖 0.8s 合批）→ 桥 `event_send` → CC 收到 `<channel …>` 事件 →
