@@ -111,7 +111,7 @@
 
 ## 9. 待决清单
 
-1. **沙盒裁决实验**（容器即沙盒 vs 嵌套）——决定 M2 治理形态；
+1. **沙盒裁决实验**（容器即沙盒 vs 嵌套）——决定 M2 治理形态；实验包在 `experiments/sandbox-adjudication/`（官方解＝容器内 `enableWeakerNestedSandbox: true`，真机验证中）；
 2. ~~本仓托管与协作栈~~ **已定并完成（2026-10-14）**：GRASP/nostr——dev@dxkuma.bot 身份建仓；relay.ngit.dev ＋ gitnostr.com ＋ code.srcz.one 三家 grasp；公开；
 3. ~~会话↔channel 的 **chat_id 绑定**实测（daemon spawn 会话时的 env 继承链）~~ **已实测通过（2026-10-15 M1d）**：注入即登记、路由/回发全链通；
 4. **多会话并发**路由实测（可在 M3 自然覆盖）；

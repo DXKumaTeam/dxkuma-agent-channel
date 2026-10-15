@@ -1,0 +1,8 @@
+{
+  "sandbox": {
+    "enabled": false
+  },
+  "permissions": {
+    "allow": ["Bash(echo *)", "Bash(ls *)"]
+  }
+}
