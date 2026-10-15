@@ -1,6 +1,6 @@
 # dxkuma-agent-channel · 设计文档 v1
 
-> **状态**：v1 草案（2026-10-14）。来源＝27 题逐题确认（2026-10-10）＋冒烟实测（2026-10-14，证据见 `experiments/smoke-channel/RESULTS-2026-10-14.md`）。仓未立 git，待归档。
+> **状态**：v1（2026-10-14 草案；**2026-10-15 M1 真机闭环，归档**）。来源＝27 题逐题确认（2026-10-10）＋冒烟实测（2026-10-14，证据见 `experiments/smoke-channel/RESULTS-2026-10-14.md`）＋M1d 真机（操作与回填见 `docs/m1d-runbook.md`）。仓在 GRASP/nostr 三地托管（relay.ngit.dev ＋ gitnostr.com ＋ code.srcz.one）。
 > **一句话**：给 Claude Code 做一个基于 nonebot2 ＋ OneBot v11 的 Channel，同时作为 daemon 为每个聊天创建独立工作区与会话。
 
 ## 1. 定位
@@ -27,8 +27,8 @@
 
 ### 2.3 上下文与模型
 - 会话上下文：**纯 auto-compact、不干预**（不做主动轮换）；崩溃恢复用 `--resume`；连续性由家目录记忆兜底而非上下文。
-- 模型：**全场同档**（场合／本我／内部任务统一），档位作为配置项、以成本测试后定。
-- 计费与认证：**火山方舟 Message API**（Anthropic 兼容端点；`ANTHROPIC_BASE_URL` 指向方舟 + 方舟 key）——**在线服务不使用中转网关**；daemon 侧做用量计账与预算护栏。
+- 模型：**全场同档**（场合／本我／内部任务统一）——已选定：方舟现行档（上下文 1024k／输出·思考各 256k；须设 `ANTHROPIC_MODEL` 为该账号**已开通**的模型 ID——`403 AccessDenied` 即"模型访问权"问题，非密钥/端点）。
+- 计费与认证：**火山方舟 Message API**（Anthropic 兼容端点；`ANTHROPIC_BASE_URL` 指向方舟 + 方舟 key）——**在线服务不使用中转网关**；daemon 侧做用量计账与预算护栏；密钥走 `apiKeyHelper`（密钥不进 env；双头形态方舟直连已实证接受）。
 
 ## 3. 架构
 
@@ -60,6 +60,7 @@
   - Python **3.15**（uv 0.13.0 托管；`UV_PYTHON_DOWNLOADS=manual`——`never` 会连显式安装一起拒绝）；
   - tmux/bubblewrap 从 almalinux:10 多阶段 COPY（UBI 仓库无此二进）；**运行时依赖需显式 dnf**（libevent/ncurses-libs/systemd-libs/libcap/libselinux/libgcc——UBI 仓库有但基础镜像未预装）；
   - ripgrep 15.2.0（官方 musl 静态，钉 sha256）；非 root 用户 `kuma`；`CLAUDE_CONFIG_DIR` 收拢登录与配置；
+  - **桥专用 venv** 预装 `/opt/dxkuma-bridge/venv`（含 `mcp<2`）——daemon 生成的 `.mcp.json` 自动优先直启（毫秒级 spawn），缺失才回落 uv（2026-10-15 起）；
   - 入口脚本：有 tty 落 bash／无 tty `sleep infinity` 保活；部署平台（command/entrypoint 字段型）command 填 `sleep infinity`。
 - **镜像/环境红线**：不设 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`（会禁用 feature-flag 拉取 → channels 不可用）；设 `CLAUDE_CODE_GB_DISK_CACHE_WHEN_TELEMETRY_OFF=1`（受限网络下读磁盘 flag 缓存）。
 
@@ -79,17 +80,23 @@
 - 防抖窗口合批 ＋ 全量原文注入；事件无 ack → 入口自建投递对账（投递记录 → reply 回报闭环）。
 - 频率闸覆盖全部触发源（@/私聊在内，常态宽裕，仅异常刷屏触顶）；黑名单与配额从紧到松可调。
 
-## 6. 实测结论摘要（2026-10-14）
+## 6. 实测结论摘要（2026-10-14 冒烟 ＋ 2026-10-15 M1d 真机）
 
-> 完整证据与操作细节：`experiments/smoke-channel/RESULTS-2026-10-14.md`
+> 完整证据与操作细节：`experiments/smoke-channel/RESULTS-2026-10-14.md`（冒烟）；`docs/m1d-runbook.md`（M1d 操作与 §6 回填）。
 
 - **四件套全绿**：①注册（dev 警告框是唯一确认框，**默认选中「1. I am using this for local development」，`Enter` 一键过**；MCP 同意框仅首次）②投递 ③**自主 reply 闭环**（模型从 meta 取 chat_id 自主回执）④协议（默认组与 legacy 组**均协商 `2025-11-25`** 且注册照常——**部署不带 `MCP_PROTOCOL_NEGOTIATION`**）。
 - **channels 门**（"not currently available"）机制与解法：门＝feature-flag `tengu_harbor`（拉取走 `api.anthropic.com`）；坑＝`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 禁拉取（claude-code#42982）＋受限网络拉不到 flags；解法＝向 `~/.claude.json` **注入 `cachedGrowthBookFeatures`**（读路径不校验身份、无年龄校验）＋ 镜像 `GB_DISK_CACHE_WHEN_TELEMETRY_OFF=1`。**"自定义 API ＋ 离线服务器 ＋ 官方 channel 形态"由此证明可行。**
 - 客户端实证：CC 2.1.299（clientInfo 声明 roots/elicitation）；spawn→首个请求近乎瞬时。
 
+**M1d 真机闭环（2026-10-15）**：
+- **闭环达成**：QQ 群 →（防抖合批）→ 桥 → CC 自主 `reply` → 群，两回合 ~7s／~15s；**chat_id 绑定链实证**（daemon 注入 env → 桥 register → 路由/回发全通；§9-3 可勾）。
+- **403＝模型访问权**：`AccessDenied（…messages_api）`的"资源"即**模型**——`ANTHROPIC_MODEL` 须为账号已开通的模型 ID；换模型即通，端点与 `apiKeyHelper` 双头均未动（方舟直连接受该形态）。
+- **桥冷启动三题**：CC 的 MCP 启动容忍默认 30s（`MCP_TIMEOUT` 毫秒制）｜`--no-project` 仍读仓库内 pyproject 索引，但桥 cwd＝工作区、吃不到 → 容器用户级 `~/.config/uv/uv.toml`｜**终态＝镜像预装 venv**（已实施并构建绿）。
+- 未识别模型窗口默认按 200k 假设 → `CLAUDE_CODE_MAX_CONTEXT_TOKENS`（现行 1048576）；非第一方端点默认禁用 MCP tool search → `ENABLE_TOOL_SEARCH=true`（前提：端点转发 `tool_reference`）。
+
 ## 7. 里程碑（第一版真实通道）
 
-- **M1 最小闭环**：入口收消息 → 防抖 → 路由至该聊天常驻会话（真实 channel server 替换 smoke 件）→ 自主回复 → 回发 QQ。含 daemon 起 tmux、chat_id 路由、工作区骨架。
+- **M1 最小闭环** ✅（2026-10-15 真机达成）：入口收消息 → 防抖 → 路由至该聊天常驻会话（真实 channel server 替换 smoke 件）→ 自主回复 → 回发 QQ。含 daemon 起 tmux、chat_id 路由、工作区骨架。
 - **M2 治理**：权限中继（选型实验后定）、监护人制（批准请求 → 私聊）、收窄后的平台工具面。
 - **M3 多聊天＋记忆**：工作区矩阵（家目录/场合）、本我会话、"要记住的"转发、频率闸/成本计账。
 - **M4 加固**：多会话并发、崩溃恢复、审计、部署固化。
@@ -106,10 +113,12 @@
 
 1. **沙盒裁决实验**（容器即沙盒 vs 嵌套）——决定 M2 治理形态；
 2. ~~本仓托管与协作栈~~ **已定并完成（2026-10-14）**：GRASP/nostr——dev@dxkuma.bot 身份建仓；relay.ngit.dev ＋ gitnostr.com ＋ code.srcz.one 三家 grasp；公开；
-3. 会话↔channel 的 **chat_id 绑定**实测（daemon spawn 会话时的 env 继承链）；
+3. ~~会话↔channel 的 **chat_id 绑定**实测（daemon spawn 会话时的 env 继承链）~~ **已实测通过（2026-10-15 M1d）**：注入即登记、路由/回发全链通；
 4. **多会话并发**路由实测（可在 M3 自然覆盖）；
 5. 权限中继的 SDK 路线实测（§4）；
 6. ~~方舟 Message API 兼容性实测~~ **已测通过（2026-10-14，完全正常）**：CC 2.1.299 的全部专有扩展字段（`context_management` / `safeguards` / `output_config` / `thinking`、messages 内 `role:"system"` 消息）均被方舟兼容层接受。
+7. 图片/媒体消息的注入形态：当前以 CQ 占位文本进 CC——"真·看图"路线（下载→CC 可读路径/多模态）后议；
+8. `ENABLE_TOOL_SEARCH=true` 在方舟端的实际行为（端点是否转发 `tool_reference`）——M1d 后观察项。
 
 ## 附 A. 关键事实速查（实现期红线）
 
@@ -119,3 +128,8 @@
 - 多写手纪律：silly_mcnulty 构建仓动前先 `git log/fetch`。
 - 日志阅读：JSON-RPC 帧转录与业务行交错属正常；旧版 smoke 的 `waiting_for_first_request` 是假信号（新版已修）。
 - 受限网络下所有"要拉官方资源"的环节都要先问：能不能经缓存/镜像/中转过（本环境已验证的路径优先）。
+- **认证/模型（M1d）**：403 `AccessDenied` ＝ 模型访问权（`ANTHROPIC_MODEL` 设账号已开通 ID）；`apiKeyHelper` 双头被方舟直连接受。
+- **MCP 启动（M1d）**：容忍默认 30s（`MCP_TIMEOUT`）；桥已 venv 化（镜像预装 `/opt/dxkuma-bridge/venv`）。
+- **uv 索引（M1d）**：桥 spawn cwd＝聊天工作区（吃不到仓库 pyproject 索引）→ 容器需用户级 `~/.config/uv/uv.toml`。
+- **窗口/检索（M1d）**：`CLAUDE_CODE_MAX_CONTEXT_TOKENS`（现行 1048576）；`ENABLE_TOOL_SEARCH=true`（前提 `tool_reference` 转发）。
+- 验收单：`docs/m1d-runbook.md` §6（2026-10-15 首跑回填）。
