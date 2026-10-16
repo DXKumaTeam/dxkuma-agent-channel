@@ -88,6 +88,9 @@ def prepare_workspace(chat_id: str) -> Path:
             ],
             "env": env,
         }
+    # 常显：tool search（若开启）下豁免"MCP 工具延迟化"——reply 始终在首批工具表
+    # （.mcp.json 条目 schema 的合法键；工具级等价物为 _meta["anthropic/alwaysLoad"]）
+    server["alwaysLoad"] = True
     mcp = {"mcpServers": {"dxkuma-channel": server}}
     (ws / ".mcp.json").write_text(
         json.dumps(mcp, indent=2, ensure_ascii=False), encoding="utf-8"

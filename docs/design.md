@@ -117,7 +117,7 @@
 5. 权限中继的 SDK 路线实测（§4）；
 6. ~~方舟 Message API 兼容性实测~~ **已测通过（2026-10-14，完全正常）**：CC 2.1.299 的全部专有扩展字段（`context_management` / `safeguards` / `output_config` / `thinking`、messages 内 `role:"system"` 消息）均被方舟兼容层接受。
 7. 图片/媒体消息的注入形态：当前以 CQ 占位文本进 CC——"真·看图"路线（下载→CC 可读路径/多模态）后议；
-8. ~~`ENABLE_TOOL_SEARCH=true` 在方舟端的实际行为（端点是否转发 `tool_reference`）~~ **已定论（2026-10-16）：开启会把 MCP 工具延迟化（`ToolSearch`＋`DeferredToolPlaceholder` 指纹、`mcp__*` 全部消失）→ 模型不调 reply；当前阶段禁用（runbook 已改）**。
+8. ~~`ENABLE_TOOL_SEARCH=true` 在方舟端的实际行为（端点是否转发 `tool_reference`）~~ **已定论并已修复（2026-10-16）**：tool search 会把未豁免的 MCP 工具延迟化（`ToolSearch`＋`DeferredToolPlaceholder` 指纹）→ reply 曾被吞；**修复＝桥条目的 `.mcp.json` 内建 `alwaysLoad: true`（server 级常显；工具级等价物 `_meta["anthropic/alwaysLoad"]`）**——变量可开可不开，开启后需复测工具表。
 
 ## 附 A. 关键事实速查（实现期红线）
 
