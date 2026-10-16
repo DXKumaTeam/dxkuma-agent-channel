@@ -37,7 +37,7 @@ git clone nostr://dxkuma.bot/relay.ngit.dev/dxkuma-agent-channel /opt/agent-chan
   - `ANTHROPIC_DEFAULT_HAIKU_MODEL` = `<后台小任务模型 ID>`（建议一并设；没有小模型就填与主模型相同）
   - `CLAUDE_CODE_MAX_CONTEXT_TOKENS` = `1048576`（1024k 窗口；方舟模型 ID 不在 CC 注册表，不设则按 200k 假设——"Model … isn't recognized · context assumed to be 200k tokens"告警的正解）
   - `MCP_TIMEOUT` = `120000`（毫秒；CC 对 MCP server 启动的容忍，默认 `30000`——桥冷启动超时的保险，见 §2B）
-  - `ENABLE_TOOL_SEARCH` = `true`（非第一方端点下 CC 默认禁用 MCP tool search〔claude.exe 原文：*not a first-party Anthropic host*〕；显式开启。前提：端点会转发 `tool_reference` 块——若方舟不支持，改 `auto`/`auto:N` 或删掉）
+  - **不要设 `ENABLE_TOOL_SEARCH`**（2026-10-16 真机实证：开启后 MCP 工具被**延迟化**——请求工具表只剩 `ToolSearch`＋`DeferredToolPlaceholder`、所有 `mcp__*` 消失，模型首屏看不见 reply → 事件到了却只用文本回、不会 outbound。M1d 验收时未设它、reply 正常；设为 true 后 reply 消失。将来工具面变大后再评估，前提是模型会用 ToolSearch 检索）
   - `DRIVER` = `~fastapi`（仅 OneBot 适配器；dxkuma-bot 的 `~httpx+~websockets` 是 QQ 官方适配器需要，本项目不用）
   - `HOST` = `0.0.0.0`（容器内绑定；OneBot 端连入需要——可达性由网络层收口）
   - `PORT` = `8080`
