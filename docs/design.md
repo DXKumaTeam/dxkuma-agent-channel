@@ -71,10 +71,9 @@
 - **网络白名单两层**：bash 内网络走沙盒 `network.allowedDomains` ＋ `strictAllowlist`；WebFetch/WebSearch 走 permissions 的 `WebFetch(domain:…)`（不受沙盒管）。
 - **滥用防护**：**频率闸（入口侧令牌桶，参考 arise 沉默预算形态，覆盖全部触发源）× 成本预算（daemon 侧计账）分离**；黑名单＋审计日志（谁、何时、触发了什么）。PAD/意愿/情感模型**不在本项目**（拟由 CC 的用户输入前 hook 机制实现）。
 - **权限中继实现选型（待实验）**：mcp Python SDK 对未注册自定义通知会丢弃（离线已证）——实现须走「自定义通知类＋handler」或 raw JSON-RPC 变体。
-- **容器 vs 沙盒裁决点（未决）**：容器内非 root 跑 CC 沙盒有已记录硬伤（claude-code#48304 closed as not planned；`enableWeakerNestedSandbox` 对其无效）：
-  - 路线 A「容器即沙盒」（官方 devcontainer 模式）：不套内层沙盒，容器边界＋egress 防火墙——**副作用**：`sandbox+auto` 免批机制不存在，治理需另行设计；
-  - 路线 B「嵌套沙盒」：仅以 root 或社区补丁可行——与本设计（非 root）冲突。
-  - 取舍依赖 §9-1 沙盒裁决实验。
+- **容器 vs 沙盒裁决（已定，2026-10-16）：取路线 B「嵌套沙盒」**——真机全绿（证据卡 `experiments/sandbox-adjudication/RESULTS-2026-10-16.md`）：容器 `security_opt: ["seccomp:unconfined"]`（拦截者为容器 seccomp，非内核）＋ settings `sandbox.enabled / failIfUnavailable / autoAllowBashIfSandboxed / enableWeakerNestedSandbox: true` ＋ `network.allowedDomains`——沙盒内自动放行、文件边界（`/etc`、`~` 均 Read-only FS）、网络白名单代理（deny 附 `<sandbox_violations>` 主机名）逐项实证；曾记录的 #48304/#56345 类硬伤在本组合**未复现**。
+  - 记档代价：`seccomp=unconfined`＝容器层少一道内核滤器（硬化项 → M4，可换自定义白名单）；`enableWeakerNestedSandbox`＝沙盒内见容器现有 /proc（官方限定"外层容器即边界"场景，即本形态）。
+  - 路线 A 保留为兜底（若将来组合失效）；其"无沙盒免批"缺口以本实验对照为准。
 
 ## 5. 感知与投递（入口侧）
 - 防抖窗口合批 ＋ 全量原文注入；事件无 ack → 入口自建投递对账（投递记录 → reply 回报闭环）。
@@ -97,7 +96,7 @@
 ## 7. 里程碑（第一版真实通道）
 
 - **M1 最小闭环** ✅（2026-10-15 真机达成）：入口收消息 → 防抖 → 路由至该聊天常驻会话（真实 channel server 替换 smoke 件）→ 自主回复 → 回发 QQ。含 daemon 起 tmux、chat_id 路由、工作区骨架。
-- **M2 治理**：权限中继（选型实验后定）、监护人制（批准请求 → 私聊）、收窄后的平台工具面。
+- **M2 治理**：权限中继（选型实验后定）、监护人制（批准请求 → 私聊）、收窄后的平台工具面。（前置＝§9-1 沙盒裁决已完成，可开工。）
 - **M3 多聊天＋记忆**：工作区矩阵（家目录/场合）、本我会话、"要记住的"转发、频率闸/成本计账。
 - **M4 加固**：多会话并发、崩溃恢复、审计、部署固化。
 
@@ -111,7 +110,7 @@
 
 ## 9. 待决清单
 
-1. **沙盒裁决实验**（容器即沙盒 vs 嵌套）——决定 M2 治理形态；实验包在 `experiments/sandbox-adjudication/`（官方解＝容器内 `enableWeakerNestedSandbox: true`，真机验证中）；
+1. ~~沙盒裁决实验（容器即沙盒 vs 嵌套）~~ **已裁决（2026-10-16）：路线 B 成立**——容器 `seccomp=unconfined` ＋ settings 四键（含 `enableWeakerNestedSandbox: true`）三件套；证据卡 `experiments/sandbox-adjudication/RESULTS-2026-10-16.md`；
 2. ~~本仓托管与协作栈~~ **已定并完成（2026-10-14）**：GRASP/nostr——dev@dxkuma.bot 身份建仓；relay.ngit.dev ＋ gitnostr.com ＋ code.srcz.one 三家 grasp；公开；
 3. ~~会话↔channel 的 **chat_id 绑定**实测（daemon spawn 会话时的 env 继承链）~~ **已实测通过（2026-10-15 M1d）**：注入即登记、路由/回发全链通；
 4. **多会话并发**路由实测（可在 M3 自然覆盖）；

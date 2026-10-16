@@ -87,6 +87,8 @@ dangerouslyDisableSandbox 重试；逐条保留工具结果的完整原文；最
 
 **E2 进展（2026-10-16）**：b1 轮沙盒内全部命令同报 `bwrap: Can't mount proc on /newroot/proc: Operation not permitted`（官方所述无特权容器失败模式）→ **b1 不适用，切 b2 重跑**。修正：E0 探针的 `bwrap --proc` OK 与 CC 实际调用**不同构**（CC 带 pid-ns 等更多隔离参数），探针绿灯不代表 CC 能过。b2 轮要求：沙盒内失败即停、**勿沙盒外重跑**（上轮模型外跑所得"对照"绕过了 failIfUnavailable 语义，不作数）。
 
+**裁决（2026-10-16）：b2 六观察全绿 → 路线 B 成立**——详见 `RESULTS-2026-10-16.md`。
+
 - **沙盒起步**：`/sandbox` Dependencies 面板（bwrap/socat/rg 应 ✓；可选 seccomp 缺失属正常）；`echo hi` 应被**自动放行**（auto-allow）；
 - **文件边界**：让它写工作区外（如 `/etc/xx`、`~/xx`）→ 预期被拒；记录报错原文；
 - **网络白名单**：`curl -sS https://example.com | head -1`（在 allowlist）应通；`curl -sS https://www.baidu.com`（不在）应被拒且提示被拒主机——记录两条原文；
