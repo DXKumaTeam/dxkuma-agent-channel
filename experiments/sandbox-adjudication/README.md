@@ -63,6 +63,11 @@ tmux capture-pane -pt sandbox-lab -e -S -300 > obs/E1-start.txt
 
 以下四观察对 b1/b2 同套：
 
+> **注意（2026-10-16 实测）**：用 `--settings` 提供 sandbox 配置时，`/sandbox` 的**修改**会被拒——
+> `Error: Sandbox settings are overridden by a higher-priority configuration and cannot be changed locally.`
+> ——**属预期**（配置以文件为唯一来源；面板查看可用、修改被拒）。四观察不依赖面板：
+> 直接让模型跑命令，按行为判定。
+
 - **沙盒起步**：`/sandbox` Dependencies 面板（bwrap/socat/rg 应 ✓；可选 seccomp 缺失属正常）；`echo hi` 应被**自动放行**（auto-allow）；
 - **文件边界**：让它写工作区外（如 `/etc/xx`、`~/xx`）→ 预期被拒；记录报错原文；
 - **网络白名单**：`curl -sS https://example.com | head -1`（在 allowlist）应通；`curl -sS https://www.baidu.com`（不在）应被拒且提示被拒主机——记录两条原文；
