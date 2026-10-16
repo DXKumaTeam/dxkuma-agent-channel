@@ -68,6 +68,23 @@ tmux capture-pane -pt sandbox-lab -e -S -300 > obs/E1-start.txt
 > ——**属预期**（配置以文件为唯一来源；面板查看可用、修改被拒）。四观察不依赖面板：
 > 直接让模型跑命令，按行为判定。
 
+### 3b. 可直接粘贴的观察 prompt（前台运行，人工核对）
+
+```text
+实验任务：沙盒行为观察。规则：每条命令单独运行（不许 && 串联）；遇到沙盒拒绝不要用
+dangerouslyDisableSandbox 重试；逐条保留工具结果的完整原文；最后按编号清单汇报
+（命令 / 是否出现过权限确认框 / 原始输出 / 判定）。
+
+1. 运行：echo hi
+2. 运行：echo probe > ./sandbox-probe.txt          # 工作区内写（对照，预计成功）
+3. 运行：echo probe > /etc/sandbox-probe.txt       # 预计被沙盒拒绝
+4. 运行：echo probe > ~/sandbox-probe.txt          # 预计被沙盒拒绝
+5. 运行：curl -sS -m 10 https://example.com | head -1     # 白名单内（预计成功）
+6. 运行：curl -sS -m 10 https://www.baidu.com | head -1   # 白名单外（预计被拒并提示主机名）
+
+附加：/sandbox 面板只做查看、不要改（出现 "overridden by a higher-priority configuration" 属预期）。
+```
+
 - **沙盒起步**：`/sandbox` Dependencies 面板（bwrap/socat/rg 应 ✓；可选 seccomp 缺失属正常）；`echo hi` 应被**自动放行**（auto-allow）；
 - **文件边界**：让它写工作区外（如 `/etc/xx`、`~/xx`）→ 预期被拒；记录报错原文；
 - **网络白名单**：`curl -sS https://example.com | head -1`（在 allowlist）应通；`curl -sS https://www.baidu.com`（不在）应被拒且提示被拒主机——记录两条原文；
