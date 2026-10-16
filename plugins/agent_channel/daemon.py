@@ -14,6 +14,10 @@
   DXKUMA_BRIDGE_PYTHON  桥的 python——默认指向镜像预装 venv
                      （/opt/dxkuma-bridge/venv/bin/python，毫秒级 spawn）；
                      该路径不存在时回落 `uv run --no-project --with "mcp<2"`
+  DXKUMA_PERSONA_DIR 人格素材目录（默认 ~/.kuma/persona）——style.md（output style；
+                     frontmatter 的 name 即激活名）/ core.md（红线，以
+                     --append-system-prompt-file 注入系统提示词尾部）/ memory.md
+                     （记忆层，经工作区 CLAUDE.md @导入）
   DXKUMA_CLAUDE_CMD  CC 启动命令（默认 claude --dangerously-load-development-channels
                      server:dxkuma-channel）
   DXKUMA_INGRESS_HOST / DXKUMA_INGRESS_PORT  透传给桥（默认 127.0.0.1 / 8791）
@@ -38,6 +42,8 @@ BRIDGE_PY = Path(os.environ.get("DXKUMA_BRIDGE_PY", str(_DEFAULT_BRIDGE)))
 BRIDGE_PYTHON = os.environ.get(
     "DXKUMA_BRIDGE_PYTHON", "/opt/dxkuma-bridge/venv/bin/python"
 )
+PERSONA_DIR = Path(os.environ.get("DXKUMA_PERSONA_DIR", str(HOME / "persona")))
+CC_CONFIG_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR", str(Path.home() / ".claude")))
 CLAUDE_CMD = os.environ.get(
     "DXKUMA_CLAUDE_CMD",
     "claude --dangerously-load-development-channels server:dxkuma-channel",
@@ -86,7 +92,62 @@ def prepare_workspace(chat_id: str) -> Path:
     (ws / ".mcp.json").write_text(
         json.dumps(mcp, indent=2, ensure_ascii=False), encoding="utf-8"
     )
+    _prepare_persona(ws)
     return ws
+
+
+def _style_name(style_file: Path) -> str | None:
+    """读 style.md frontmatter 的 name:（outputStyle 激活名就是它，实测如此）。"""
+    try:
+        head = style_file.read_text(encoding="utf-8").splitlines()[:12]
+    except OSError:
+        return None
+    for line in head:
+        if line.startswith("name:"):
+            return line.partition(":")[2].strip().strip("\"'") or None
+    return None
+
+
+def _prepare_persona(ws: Path) -> None:
+    """人格装配（幂等；素材缺失则跳过对应层）。
+
+    - 记忆层：ws/CLAUDE.md 骨架（已存在则不覆盖——场合自己的补充保留）；
+    - 风格层：style.md → CC 的 output-styles/，并按 frontmatter name 生成
+      --settings 文件（outputStyle 只认受信作用域：user/managed/--settings——
+      项目作用域实测无效，故走 CLI 文件、随会话传入）。
+    """
+    claudemd = ws / "CLAUDE.md"
+    if not claudemd.exists():
+        claudemd.write_text(
+            "# 场合工作区\n\n"
+            "长期记忆与人格素材（daemon 生成骨架；本文件可自由扩写，不会被覆盖）：\n\n"
+            f"@{PERSONA_DIR / 'memory.md'}\n",
+            encoding="utf-8",
+        )
+    style = PERSONA_DIR / "style.md"
+    name = _style_name(style) if style.exists() else None
+    if name:
+        styles_dir = CC_CONFIG_DIR / "output-styles"
+        styles_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(style, styles_dir / "dxkuma.md")
+        settings = ws / ".claude" / "persona-settings.json"
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(
+            json.dumps({"outputStyle": name}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+
+def claude_cmd(ws: Path) -> str:
+    """会话实际启动命令 = CLAUDE_CMD +（存在时）红线注入与人格 settings。"""
+    cmd = CLAUDE_CMD
+    core = PERSONA_DIR / "core.md"
+    if core.exists():
+        cmd += f" --append-system-prompt-file {core}"
+    settings = ws / ".claude" / "persona-settings.json"
+    if settings.exists():
+        cmd += f" --settings {settings}"
+    return cmd
 
 
 def session_running(name: str) -> bool:
@@ -114,7 +175,9 @@ def ensure_session(chat_id: str) -> dict:
             "tmux 不可用（M1c 的会话托管依赖 tmux；开发机请在容器/服务器侧验证）"
         )
     subprocess.run(["tmux", "new-session", "-d", "-s", name, "-c", str(ws)], check=True)
-    subprocess.run(["tmux", "send-keys", "-t", name, CLAUDE_CMD, "Enter"], check=True)
+    subprocess.run(
+        ["tmux", "send-keys", "-t", name, claude_cmd(ws), "Enter"], check=True
+    )
     return {"chat_id": chat_id, "session": name, "workspace": str(ws), "created": True}
 
 
