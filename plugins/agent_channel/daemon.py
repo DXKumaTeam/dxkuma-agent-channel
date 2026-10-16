@@ -112,9 +112,9 @@ def _prepare_persona(ws: Path) -> None:
     """人格装配（幂等；素材缺失则跳过对应层）。
 
     - 记忆层：ws/CLAUDE.md 骨架（已存在则不覆盖——场合自己的补充保留）；
-    - 风格层：style.md → CC 的 output-styles/，并按 frontmatter name 生成
-      --settings 文件（outputStyle 只认受信作用域：user/managed/--settings——
-      项目作用域实测无效，故走 CLI 文件、随会话传入）。
+    - 风格层：style.md → CC 的 output-styles/，并把 outputStyle 键并入 user
+      settings.json（实测：该键只认 user/managed 作用域——项目与 --settings
+      均无效——故这是唯一的装配点；单键 merge，不动其它键如 apiKeyHelper）。
     """
     claudemd = ws / "CLAUDE.md"
     if not claudemd.exists():
@@ -130,23 +130,33 @@ def _prepare_persona(ws: Path) -> None:
         styles_dir = CC_CONFIG_DIR / "output-styles"
         styles_dir.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(style, styles_dir / "dxkuma.md")
-        settings = ws / ".claude" / "persona-settings.json"
-        settings.parent.mkdir(parents=True, exist_ok=True)
-        settings.write_text(
-            json.dumps({"outputStyle": name}, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        _activate_style(name)
 
 
-def claude_cmd(ws: Path) -> str:
-    """会话实际启动命令 = CLAUDE_CMD +（存在时）红线注入与人格 settings。"""
+def _activate_style(name: str) -> None:
+    """把 outputStyle 单键并入 user settings.json（幂等；解析失败则不碰文件）。"""
+    settings_file = CC_CONFIG_DIR / "settings.json"
+    data: dict = {}
+    if settings_file.exists():
+        try:
+            data = json.loads(settings_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            print(f"[daemon] 警告：{settings_file} 解析失败，跳过 outputStyle 装配")
+            return
+    if data.get("outputStyle") == name:
+        return
+    data["outputStyle"] = name
+    settings_file.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
+def claude_cmd() -> str:
+    """会话实际启动命令 = CLAUDE_CMD +（存在时）红线注入。"""
     cmd = CLAUDE_CMD
     core = PERSONA_DIR / "core.md"
     if core.exists():
         cmd += f" --append-system-prompt-file {core}"
-    settings = ws / ".claude" / "persona-settings.json"
-    if settings.exists():
-        cmd += f" --settings {settings}"
     return cmd
 
 
@@ -175,9 +185,7 @@ def ensure_session(chat_id: str) -> dict:
             "tmux 不可用（M1c 的会话托管依赖 tmux；开发机请在容器/服务器侧验证）"
         )
     subprocess.run(["tmux", "new-session", "-d", "-s", name, "-c", str(ws)], check=True)
-    subprocess.run(
-        ["tmux", "send-keys", "-t", name, claude_cmd(ws), "Enter"], check=True
-    )
+    subprocess.run(["tmux", "send-keys", "-t", name, claude_cmd(), "Enter"], check=True)
     return {"chat_id": chat_id, "session": name, "workspace": str(ws), "created": True}
 
 
