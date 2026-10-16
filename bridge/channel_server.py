@@ -87,6 +87,10 @@ async def _list_tools() -> list[types.Tool]:
                 },
                 "required": ["chat_id", "text"],
             },
+            # 工具级"常显"：tool search 开启时豁免延迟化（server 级等价物见
+            # .mcp.json 条目的 alwaysLoad；两级都上，防某一级失效）。
+            # 注意必须用别名 _meta=（SDK extra=allow，传 meta= 会变成多余的 "meta" 键）
+            _meta={"anthropic/alwaysLoad": True},
         )
     ]
 
