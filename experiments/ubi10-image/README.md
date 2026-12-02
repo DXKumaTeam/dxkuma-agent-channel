@@ -7,13 +7,13 @@
 
 ## 0. 版本锚点（钉死，勿漂移）
 
-| 组件 | 锚点 | 备注 |
-|---|---|---|
-| Python | **3.15.0**（2026-10-09 GA） | UBI 仓库最高 3.14；走 uv 托管（`linux-gnu` 构建，glibc 2.17 基线，UBI10 的 2.39 无碍） |
-| uv | **0.13.0**（2026-10-09） | 首个 "Add CPython 3.15.0"；uv 可用 Python 列表按版本冻结，**必须 ≥ 0.13.0** |
-| Claude Code | 官方 dnf 仓库 `rpm/stable` | native binary（不依赖 Node、不自更新）；`dnf upgrade claude-code` 升级 |
-| tmux / bubblewrap / ripgrep | 从 `almalinux:10` COPY | **UBI10 仓库没有这三个**（RHEL10 本体有但 UBI 子集剔除）；Alma10 同 el10 / glibc 2.39 兼容 |
-| socat / git / nodejs 等 | UBI appstream/baseos | socat ✓、git ✓ 均在；**本镜像不需要 Node**（`@anthropic-ai/sandbox-runtime` 是 CC 内置的，只在"可选 seccomp filter"时才要 npm 装） |
+| 组件                        | 锚点                        | 备注                                                                                                                               |
+| --------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Python                      | **3.15.0**（2026-10-09 GA） | UBI 仓库最高 3.14；走 uv 托管（`linux-gnu` 构建，glibc 2.17 基线，UBI10 的 2.39 无碍）                                             |
+| uv                          | **0.13.0**（2026-10-09）    | 首个 "Add CPython 3.15.0"；uv 可用 Python 列表按版本冻结，**必须 ≥ 0.13.0**                                                        |
+| Claude Code                 | 官方 dnf 仓库 `rpm/stable`  | native binary（不依赖 Node、不自更新）；`dnf upgrade claude-code` 升级                                                             |
+| tmux / bubblewrap / ripgrep | 从 `almalinux:10` COPY      | **UBI10 仓库没有这三个**（RHEL10 本体有但 UBI 子集剔除）；Alma10 同 el10 / glibc 2.39 兼容                                         |
+| socat / git / nodejs 等     | UBI appstream/baseos        | socat ✓、git ✓ 均在；**本镜像不需要 Node**（`@anthropic-ai/sandbox-runtime` 是 CC 内置的，只在"可选 seccomp filter"时才要 npm 装） |
 
 ## 1. 构建
 

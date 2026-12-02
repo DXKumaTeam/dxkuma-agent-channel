@@ -84,12 +84,12 @@ sleep 4; tmux capture-pane -pt smoke -e -S -500 > /opt/smoke/obs/A1.txt
 
 > 教训（claude-comms issue #66）：曾有人跑了约 10 小时以为注入生效，实际 stdio server 从未启动且全无报错——所以以两侧日志交叉对账为准。
 
-| 判定 | 特征 |
-|---|---|
-| 已 spawn + 握手 | `/tmp/smoke_channel.jsonl` 出现 `ev=start`、`ev=rx_frame`(initialize，看 `params.protocolVersion` 请求值)、`ev=tx_frame`(initialize 结果，看协商值与 `experimental`) |
-| 已注册（服务端侧） | 只能证明"声明了能力 + 连接正常"；正面证据在 CLI 侧（横幅、注入生效） |
-| 投递成功 | `ev=event_written seq=N` 且下一轮会话出现 `<channel source="smoke-channel" seq="N" ...>SMOKE-EVENT seq=N...`（属性形态 [待验证]）；以 seq 交叉对照 |
-| reply 成功 | `ev=reply_received chat_id=... text=...` |
+| 判定               | 特征                                                                                                                                                                 |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 已 spawn + 握手    | `/tmp/smoke_channel.jsonl` 出现 `ev=start`、`ev=rx_frame`(initialize，看 `params.protocolVersion` 请求值)、`ev=tx_frame`(initialize 结果，看协商值与 `experimental`) |
+| 已注册（服务端侧） | 只能证明"声明了能力 + 连接正常"；正面证据在 CLI 侧（横幅、注入生效）                                                                                                 |
+| 投递成功           | `ev=event_written seq=N` 且下一轮会话出现 `<channel source="smoke-channel" seq="N" ...>SMOKE-EVENT seq=N...`（属性形态 [待验证]）；以 seq 交叉对照                   |
+| reply 成功         | `ev=reply_received chat_id=... text=...`                                                                                                                             |
 
 ## 6. 失败排查
 
@@ -110,18 +110,18 @@ MCP_PROTOCOL_NEGOTIATION=legacy claude --dangerously-load-development-channels s
 
 ## 8. 记录表（跑完回填）
 
-| # | 检查项 | 触发 | 成功特征 | 结果 | 证据 |
-|---|---|---|---|---|---|
-| 1 | 注册 | dev flag 启动 | 横幅出现；tx 帧含 experimental；`session_captured` | | obs/A*.txt、log 行 |
-| 2 | 投递·tick | 等待 15s | `event_written seq=N`；下一轮可复述同 seq | | |
-| 3 | 投递·ctl | 追加行到 ctl 文件 | 同上，reason=ctl:... | | |
-| 4 | reply | 让模型调用工具 | 权限框批准；`reply_received`；模型报 sent | | |
-| 5 | 权限中继 | 未声明（负实验注入 request） | 无中继流量；SDK warning 丢弃 | | |
-| 6 | 重启·无 flag | 普通 `claude` | 无横幅、无注入（server 侧仍 event_written） | | |
-| 7 | 重启·有 flag | 再带 dev flag | 同 #1（bypass 逐会话，不持久） | | |
-| 8 | 协商·auto | 见 §7 | 记录请求/应答修订 + 结果 | | |
-| 9 | 协商·legacy | 见 §7 | 同上，对照 | | |
-| 10 | 非 dev 入口 | `--channels server:smoke-channel` | 预期 skip（记录原文提示） | | |
+| #   | 检查项       | 触发                              | 成功特征                                           | 结果 | 证据               |
+| --- | ------------ | --------------------------------- | -------------------------------------------------- | ---- | ------------------ |
+| 1   | 注册         | dev flag 启动                     | 横幅出现；tx 帧含 experimental；`session_captured` |      | obs/A*.txt、log 行 |
+| 2   | 投递·tick    | 等待 15s                          | `event_written seq=N`；下一轮可复述同 seq          |      |                    |
+| 3   | 投递·ctl     | 追加行到 ctl 文件                 | 同上，reason=ctl:...                               |      |                    |
+| 4   | reply        | 让模型调用工具                    | 权限框批准；`reply_received`；模型报 sent          |      |                    |
+| 5   | 权限中继     | 未声明（负实验注入 request）      | 无中继流量；SDK warning 丢弃                       |      |                    |
+| 6   | 重启·无 flag | 普通 `claude`                     | 无横幅、无注入（server 侧仍 event_written）        |      |                    |
+| 7   | 重启·有 flag | 再带 dev flag                     | 同 #1（bypass 逐会话，不持久）                     |      |                    |
+| 8   | 协商·auto    | 见 §7                             | 记录请求/应答修订 + 结果                           |      |                    |
+| 9   | 协商·legacy  | 见 §7                             | 同上，对照                                         |      |                    |
+| 10  | 非 dev 入口  | `--channels server:smoke-channel` | 预期 skip（记录原文提示）                          |      |                    |
 
 ## 9. 已知未决点（[待验证] 清单）
 

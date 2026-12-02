@@ -11,6 +11,7 @@ Claude Code 真实请求（system prompt / tools / messages 全量）。
 - 回应固定 500（请求已落盘即可；CC 会报错退出，属预期）。
 - 每个请求存为 <时间戳>-<路径>.json，同名冲突时自动加序号。
 """
+
 from __future__ import annotations
 
 import re
@@ -29,7 +30,9 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(n)
         stamp = time.strftime("%H%M%S") + f"-{int(time.time() * 1000) % 1000:03d}"
         # sanitize：路径里的 ? 等字符是 Windows 非法文件名（Linux 也统一规范化）
-        name = re.sub(r"[^A-Za-z0-9._-]+", "_", self.path.strip("/")).strip("_") or "root"
+        name = (
+            re.sub(r"[^A-Za-z0-9._-]+", "_", self.path.strip("/")).strip("_") or "root"
+        )
         f = OUT / f"{stamp}-{name}.json"
         f.write_bytes(body)
         print(f"captured {len(body)}B -> {f}", flush=True)

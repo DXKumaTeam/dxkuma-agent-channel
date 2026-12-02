@@ -14,18 +14,21 @@
 ## 2. 产品形态
 
 ### 2.1 人格模型：一人格·多场合
+
 - 同一个人格设定贯穿所有聊天；每个聊天是它的"场合"，会话与上下文彼此独立。
 - **跨聊天的长期记忆属于它自己**（认识的人、经历的事），可跨场合回忆。
 - 落盘模型：**家目录**（本我层：persona、长期记忆、日记）＋ **每聊天场合工作区**（独立 cwd）＋ **本我会话**（家目录中的常驻会话，负责记忆整理与跨场合同步；场合"要记住的"经统一入口转发给它）。
 - 人格内容＝迪拉熊延续（素材沿 `dxkuma/prompt/system.md` ＋ `ARISE-MIGRATION.md` 路径改写；旧人设"禁通识/编程"的能力边界段需与新 CC 能力重对账）——**内容层另行处理**。（2026-10-14 实证：各注入载体的真实落点与装配约束——"不走全局 setting"、红线走 `--append-system-prompt`（系统层尾）、风格走 output style、记忆走 CLAUDE.md——见 `experiments/prompt-capture/RESULTS-2026-10-14.md`。**装配已由 daemon 落地（2026-10-16）**：style→`output-styles/`＋user settings 单键（实测 outputStyle 只认该作用域）、core→`--append-system-prompt-file`、memory→工作区 `CLAUDE.md` @导入。）
 
 ### 2.2 行为姿态：看得见·自己定
+
 - **感知**：群消息**全量原文注入**（不摘要、不预筛）＋**防抖合批**（连发合并为一个回合）；@它／回复它／私聊触发必回；其余消息它看得见，**插不插话自主裁量**（频率上限在入口侧实施）。
 - **对外是"社交手"**：消息／媒体／查询／轻互动（戳、回应、点赞）；**无管理权力**（踢人、禁言等管理类不映射为工具）。
 - **对内完整 CC 能力**（文件／命令／网络／技能／长任务），受沙盒与网络白名单约束（见 §4）。
 - **AI 身份**：外部呈现（账号层）有标注；对话内**始终非 AI persona**——不主动宣称，被直接问到时以角色方式回应（应答口径写进 persona，避免临场乱答）。
 
 ### 2.3 上下文与模型
+
 - 会话上下文：**纯 auto-compact、不干预**（不做主动轮换）；崩溃恢复用 `--resume`；连续性由家目录记忆兜底而非上下文。
 - 模型：**全场同档**（场合／本我／内部任务统一）——已选定：方舟现行档（上下文 1024k／输出·思考各 256k；须设 `ANTHROPIC_MODEL` 为该账号**已开通**的模型 ID——`403 AccessDenied` 即"模型访问权"问题，非密钥/端点）。
 - 计费与认证：**火山方舟 Message API**（Anthropic 兼容端点；`ANTHROPIC_BASE_URL` 指向方舟 + 方舟 key）——**在线服务不使用中转网关**；daemon 侧做用量计账与预算护栏；密钥走 `apiKeyHelper`（密钥不进 env；双头形态方舟直连已实证接受）。
@@ -33,6 +36,7 @@
 ## 3. 架构
 
 ### 3.1 官方 Channel 协议要点（已实测确认）
+
 - channel ＝ 本机 stdio MCP server，由 CC 作为**子进程**拉起；声明 `capabilities.experimental["claude/channel"] = {}` 即注册通知侦听器；可选声明 `claude/channel/permission`（权限中继）。
 - 事件：`notifications/claude/channel`（`content` ＋ `meta`；meta 每键成为 `<channel>` 标签属性；键限字母/数字/下划线，连字符键被静默丢弃）。**meta 里的 `chat_id` 是模型路由回复的钥匙**（实测：模型据此自主调用 reply）。
 - 回发：标准 MCP `reply` 工具；**无 ack**（会话未注册/被拦时事件静默丢弃）→ 需在入口侧自建投递对账。
@@ -54,6 +58,7 @@
 - **本我会话**：家目录常驻、挂 channel。
 
 ### 3.3 会话托管与容器
+
 - **tmux** 托管（persistent terminal）：daemon 以 `tmux new-session -d` 创建；nonebot 重启不杀会话，daemon 重启后重扫接管；必要时人可 attach 观察。
 - **UBI10 基础镜像**（构建仓 `github.com/Yushu2606/silly_mcnulty`，Actions 自动构建推送 `ghcr.io/yushu2606/silly_mcnulty`）：
   - Claude Code 钉 **2.1.299**（官方安装脚本；禁自更新，升级＝重建镜像）；
@@ -76,6 +81,7 @@
   - 路线 A 保留为兜底（若将来组合失效）；其"无沙盒免批"缺口以本实验对照为准。
 
 ## 5. 感知与投递（入口侧）
+
 - 防抖窗口合批 ＋ 全量原文注入；事件无 ack → 入口自建投递对账（投递记录 → reply 回报闭环）。
 - 频率闸覆盖全部触发源（@/私聊在内，常态宽裕，仅异常刷屏触顶）；黑名单与配额从紧到松可调。
 
@@ -88,6 +94,7 @@
 - 客户端实证：CC 2.1.299（clientInfo 声明 roots/elicitation）；spawn→首个请求近乎瞬时。
 
 **M1d 真机闭环（2026-10-15）**：
+
 - **闭环达成**：QQ 群 →（防抖合批）→ 桥 → CC 自主 `reply` → 群，两回合 ~7s／~15s；**chat_id 绑定链实证**（daemon 注入 env → 桥 register → 路由/回发全通；§9-3 可勾）。
 - **403＝模型访问权**：`AccessDenied（…messages_api）`的"资源"即**模型**——`ANTHROPIC_MODEL` 须为账号已开通的模型 ID；换模型即通，端点与 `apiKeyHelper` 双头均未动（方舟直连接受该形态）。
 - **桥冷启动三题**：CC 的 MCP 启动容忍默认 30s（`MCP_TIMEOUT` 毫秒制）｜`--no-project` 仍读仓库内 pyproject 索引，但桥 cwd＝工作区、吃不到 → 容器用户级 `~/.config/uv/uv.toml`｜**终态＝镜像预装 venv**（已实施并构建绿）。

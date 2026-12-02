@@ -8,9 +8,9 @@ services:
     command: ["sleep", "infinity"]
     restart: always
     security_opt:
-      - seccomp:unconfined        # ← E3 关键项：放行容器内新建 userns（bwrap 嵌套沙盒的前提）
+      - seccomp:unconfined # ← E3 关键项：放行容器内新建 userns（bwrap 嵌套沙盒的前提）
     ports:
-      - "127.0.0.1:18080:8080"    # 按现状调整；仅 OneBot 端需从容器外连入时需要
+      - "127.0.0.1:18080:8080" # 按现状调整；仅 OneBot 端需从容器外连入时需要
     volumes:
       - /opt/agent-channel:/opt/agent-channel
       - kuma-claude-config:/home/kuma/.claude-config

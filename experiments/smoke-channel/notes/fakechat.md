@@ -1,6 +1,7 @@
 # fakechat 结构（最简官方 channel）与 `server:<name>` 形式
 
 ## 1. fakechat 结构与角色
+
 根目录 `C:\Users\root\.claude\plugins\marketplaces\claude-plugins-official\external_plugins\fakechat\`：
 
 - `.claude-plugin/plugin.json`（13 行）：仅 `name/description/version/keywords`，**无 channels、无 userConfig**。
@@ -10,6 +11,7 @@
 - `bun.lock`、`.npmrc`（仅 `registry=https://registry.npmjs.org/`）、`LICENSE`、`README.md`（安装/启动命令、工具表）。
 
 **server.ts 流程**
+
 - 常量：`PORT`（默认 8787）、状态目录 `~/.claude/channels/fakechat/{inbox,outbox}`（L20-23）。无 .env（telegram 才有：`~/.claude/channels/telegram/.env`，server.ts L31，内容未读）。
 - 初始化与 capability（L59-65）：`new Server({name:'fakechat',version:'0.1.0'},{capabilities:{tools:{}, experimental:{'claude/channel':{}}}, instructions:\`...\`})`。即 channel 能力 = MCP initialize 结果里的 `experimental["claude/channel"]`。
 - 工具注册（L67-92）：`ListToolsRequestSchema` 返回 `reply`（text/reply_to/files）与 `edit_message`；执行在 `CallToolRequestSchema`（L94-131）。
@@ -17,18 +19,30 @@
 - `mcp.connect(new StdioServerTransport())`（L133）后 `Bun.serve` 提供 `/ws`、`/files/*`、`/upload`、`/`（L150-208）。
 
 ## 2. .mcp.json / plugin.json 写法
+
 fakechat 与 telegram 的 `.mcp.json` 逐字节相同：
+
 ```json
-{"mcpServers":{"<name>":{"command":"bun","args":["run","--cwd","${CLAUDE_PLUGIN_ROOT}","--shell=bun","--silent","start"]}}}
+{
+  "mcpServers": {
+    "<name>": {
+      "command": "bun",
+      "args": ["run", "--cwd", "${CLAUDE_PLUGIN_ROOT}", "--shell=bun", "--silent", "start"]
+    }
+  }
+}
 ```
+
 无 `env` 块；telegram server.ts L33-34 注释解释原因："Plugin-spawned servers don't get an env block"，凭证改放 `~/.claude/channels/telegram/.env`（L35-42 手工解析进 process.env）。plugin.json **没有** `channels` 字段——channel 声明只在服务端 capability 里，目录里没有任何 plugin.json 含 `channels` 或 `userConfig`（全库 grep 为空）。marketplace.json L1476-1480 / L3616-3620 也只有 name/description/category/source。
 
 ## 3. telegram 对照
+
 - capability（L391-405）：`experimental:{'claude/channel':{}, 'claude/channel/permission':{}}` —— 第二个是权限中继可选声明（注释：只有能认证发送方的 server 才能声明）。
 - 工具（L454-526）：`reply/react/download_attachment/edit_message`，reply 的 inputSchema 多了 `chat_id/format`。
 - 事件（L970-986）：`notifications/claude/channel`，meta 键：`chat_id, message_id, user, user_id, ts, image_path, attachment_kind/file_id/size/mime/name`；反向收 `notifications/claude/channel/permission_request`（L427-452）并回 `notifications/claude/channel/permission`（L779-782）。
 
 ## 4. `server:<name>` 形式（据本机 CLI 二进制）
+
 证据：本机 `claude` 2.1.293 的 bundle（256MB，无行号，按字节偏移引用）。
 
 - 解析：`--channels <servers...>` 与 `--dangerously-load-development-channels <servers...>` 都要求带标签；`plugin:` 走 `{kind:"plugin",name,marketplace}`，`server:` 走 `{kind:"server",name}`，未打标签则报 "entries must be tagged: … server:<name> — manually configured MCP server"。

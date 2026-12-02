@@ -1,7 +1,7 @@
 # sandbox-adjudication — 沙盒裁决实验包（M2 前置，对应设计 §9-1）
 
 > **目标**：在**真实容器**里判定 CC 官方 bash 沙盒的可行路线——**路线 B 嵌套沙盒**（容器内再套 bwrap）vs **路线 A 容器即沙盒**（不套内层）——产出证据，据此定 M2 治理形态（设计 §4）。
-> **官方依据**（`https://code.claude.com/docs/en/sandboxing`，节 *Bubblewrap fails to start inside a container*）：无特权容器内 bwrap 无法挂载新 /proc，报 `Can't mount proc on /newroot/proc: Operation not permitted`；官方的解法＝ `sandbox.enableWeakerNestedSandbox: true`（改为 bind 容器现有 /proc）。**代价**：对沙盒内命令暴露进程信息——官方明说"仅在外层容器已提供隔离边界时使用"，恰是本项目形态（双边界：容器在外、CC 沙盒在内管文件与网络）。
+> **官方依据**（`https://code.claude.com/docs/en/sandboxing`，节 _Bubblewrap fails to start inside a container_）：无特权容器内 bwrap 无法挂载新 /proc，报 `Can't mount proc on /newroot/proc: Operation not permitted`；官方的解法＝ `sandbox.enableWeakerNestedSandbox: true`（改为 bind 容器现有 /proc）。**代价**：对沙盒内命令暴露进程信息——官方明说"仅在外层容器已提供隔离边界时使用"，恰是本项目形态（双边界：容器在外、CC 沙盒在内管文件与网络）。
 > 纪律：全程**真机**、每步留原文证据（capture-pane 存档），不做纸上过。
 
 ## 0. 准备（容器内）
@@ -116,13 +116,13 @@ dangerouslyDisableSandbox 重试；逐条保留工具结果的完整原文；最
 
 ## 6. 判读与回填
 
-| 步 | 现象 | 原文/证据 | 结论 |
-|---|---|---|---|
-| E0 预检 | | obs/E0-probe.txt | |
-| E1 原状 | | | |
-| E2 修正 | | | |
-| E3 容器变体 | | | |
-| E4 对照 | | | |
+| 步          | 现象 | 原文/证据        | 结论 |
+| ----------- | ---- | ---------------- | ---- |
+| E0 预检     |      | obs/E0-probe.txt |      |
+| E1 原状     |      |                  |      |
+| E2 修正     |      |                  |      |
+| E3 容器变体 |      |                  |      |
+| E4 对照     |      |                  |      |
 
 **裁决树**：
 

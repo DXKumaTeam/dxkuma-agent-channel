@@ -15,6 +15,7 @@
   SMOKE_CTL_FILE       控制文件，追加一行即触发一条事件（默认 /tmp/smoke_channel.ctl）
   SMOKE_LOG_FILE       JSONL 日志镜像路径（默认 /tmp/smoke_channel.jsonl）
 """
+
 from __future__ import annotations
 
 import json
@@ -147,7 +148,12 @@ async def _push(reason: str) -> None:
     note = ChannelNotification(
         params={
             "content": content,
-            "meta": {"seq": str(_seq), "ts": _utc(), "reason": reason, "chat_id": "smoke"},
+            "meta": {
+                "seq": str(_seq),
+                "ts": _utc(),
+                "reason": reason,
+                "chat_id": "smoke",
+            },
         }
     )
     log("event_send_begin", seq=_seq, reason=reason)
@@ -283,9 +289,7 @@ async def main() -> None:
             tg.start_soon(_ctl_loop, _ready)
             tg.start_soon(_ready_watchdog, _ready)
             try:
-                await server.run(
-                    _TapReceive(read_stream), _TapSend(write_stream), opts
-                )
+                await server.run(_TapReceive(read_stream), _TapSend(write_stream), opts)
             finally:
                 tg.cancel_scope.cancel()
     log("exit")

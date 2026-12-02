@@ -20,6 +20,7 @@ git clone nostr://dxkuma.bot/relay.ngit.dev/dxkuma-agent-channel /opt/agent-chan
 体系。密钥推荐根本不进 env：见 1B。公开仓提示：文中 key 位置均为占位符，真值不得写入本仓任何文件。）
 
 1Panel → 容器 → 创建容器：
+
 - 镜像：`ghcr.io/yushu2606/silly_mcnulty:latest`
 - 命令：`sleep infinity`（保活；入口留空）
 - 重启策略：总是
@@ -91,7 +92,7 @@ docker run -d --name dxkuma-agent \
 ## 2. 起入口（OneBot 端反向连入）
 
 （bot 配置项见 §1 环境变量：driver / host / port / onebot_access_token——与 dxkuma-bot 的对应项对齐；
- nonebot 原生读取环境变量，无需配置文件；改动 = 改 1Panel 环境变量并重建容器。）
+nonebot 原生读取环境变量，无需配置文件；改动 = 改 1Panel 环境变量并重建容器。）
 
 ```bash
 docker exec -it dxkuma-agent bash
@@ -111,10 +112,10 @@ NapCat 与 bot 不在同一 docker 网络时，用 §1 的端口映射 + 宿主�
 ## 2B. 桥依赖（新镜像已预装 venv——本步仅旧镜像/兜底需要）
 
 （自 2026-10-15 起构建的镜像预装 `/opt/dxkuma-bridge/venv`（含 `mcp<2`）——daemon 生成的 `.mcp.json`
- 会**自动优先**直启该 venv 的 python（毫秒级 spawn）。仅当镜像较旧、该 venv 缺失时，才回落
- `uv run --no-project --with "mcp<2"`——此时新容器冷下载可能超 CC 的 MCP 启动容忍（默认 30s，
- `MCP_TIMEOUT` 可放宽），现象=入口日志"无桥连接，丢弃"且会话里 MCP 启动失败。
- 注意回落路径下 CC spawn 桥时 cwd=聊天工作区——**吃不到仓库 pyproject 里配的清华源**，需先补用户级镜像再预热。）
+会**自动优先**直启该 venv 的 python（毫秒级 spawn）。仅当镜像较旧、该 venv 缺失时，才回落
+`uv run --no-project --with "mcp<2"`——此时新容器冷下载可能超 CC 的 MCP 启动容忍（默认 30s，
+`MCP_TIMEOUT` 可放宽），现象=入口日志"无桥连接，丢弃"且会话里 MCP 启动失败。
+注意回落路径下 CC spawn 桥时 cwd=聊天工作区——**吃不到仓库 pyproject 里配的清华源**，需先补用户级镜像再预热。）
 
 ```bash
 # 旧镜像兜底（容器内，§2 的 shell 里直接跑）：
@@ -163,25 +164,25 @@ docker exec -it dxkuma-agent tmux attach -t <kuma-xxx>
 
 ## 5. 判定与排查
 
-| 现象 | 判读 |
-|---|---|
-| 群里回复出现 | ✅ **M1 最小闭环达成** |
-| bot.py 日志 "无桥连接" | 第 3 步没跑、桥未连上，或**桥冷启动超时**（新镜像已预装 venv、不会发生；旧镜像见 §2B；`MCP_TIMEOUT` 兜底）——超时后需 kill 会话再 ensure |
-| CC 里无事件 | 桥 `event_send` 有但 CC 无感 → 检查 dev 警告框是否已在会话内确认 |
-| 回发失败 | bot.py 日志 "无在线 bot" → OneBot 端未连入（查 ONEBOT_V11_ACCESS_TOKEN、反向 WS 地址与端口可达性） |
-| CC 报 `API Error: 403 AccessDenied（…messages_api）` | **模型**不在该 Key 可用范围 → 换账号已开通的模型 ID（`ANTHROPIC_MODEL`）——非密钥/端点问题（首跑实测） |
-| CC 告警 "Model … isn't recognized · context assumed to be 200k tokens" | 预期（方舟模型 ID 不在 CC 注册表）→ `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576` 校正窗口 |
+| 现象                                                                   | 判读                                                                                                                                    |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 群里回复出现                                                           | ✅ **M1 最小闭环达成**                                                                                                                  |
+| bot.py 日志 "无桥连接"                                                 | 第 3 步没跑、桥未连上，或**桥冷启动超时**（新镜像已预装 venv、不会发生；旧镜像见 §2B；`MCP_TIMEOUT` 兜底）——超时后需 kill 会话再 ensure |
+| CC 里无事件                                                            | 桥 `event_send` 有但 CC 无感 → 检查 dev 警告框是否已在会话内确认                                                                        |
+| 回发失败                                                               | bot.py 日志 "无在线 bot" → OneBot 端未连入（查 ONEBOT_V11_ACCESS_TOKEN、反向 WS 地址与端口可达性）                                      |
+| CC 报 `API Error: 403 AccessDenied（…messages_api）`                   | **模型**不在该 Key 可用范围 → 换账号已开通的模型 ID（`ANTHROPIC_MODEL`）——非密钥/端点问题（首跑实测）                                   |
+| CC 告警 "Model … isn't recognized · context assumed to be 200k tokens" | 预期（方舟模型 ID 不在 CC 注册表）→ `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576` 校正窗口                                                   |
 
 ## 6. 记录表（2026-10-15 首跑回填）
 
-| # | 检查项 | 结果 |
-|---|---|---|
-| 1 | bot.py 起（插件+入口监听） | ✅ |
-| 2 | NapCat 连接（bot 在线） | ✅ |
-| 3 | daemon ensure（tmux+CC 起，两框过掉） | ✅ |
-| 4 | 群消息 → 桥 event_send | ✅ |
-| 5 | CC 自主 reply → 群收到 | ✅（16:21、16:22 两回合） |
-| 6 | 单向耗时与观感（防抖是否自然） | ~7s / ~15s（含防抖 0.8s）；观感可接受 |
+| #   | 检查项                                | 结果                                  |
+| --- | ------------------------------------- | ------------------------------------- |
+| 1   | bot.py 起（插件+入口监听）            | ✅                                    |
+| 2   | NapCat 连接（bot 在线）               | ✅                                    |
+| 3   | daemon ensure（tmux+CC 起，两框过掉） | ✅                                    |
+| 4   | 群消息 → 桥 event_send                | ✅                                    |
+| 5   | CC 自主 reply → 群收到                | ✅（16:21、16:22 两回合）             |
+| 6   | 单向耗时与观感（防抖是否自然）        | ~7s / ~15s（含防抖 0.8s）；观感可接受 |
 
 坑提示（冒烟阶段的已知项，均已在镜像/文档中处理）：channels 门（缓存注入＋变量）、dev 框默认
 Enter、平台 command 字段 `sleep infinity`。首跑新增（已并入上文）：桥冷启动（§2B）、403=模型访问权、
