@@ -72,7 +72,7 @@ def prepare_workspace(chat_id: str) -> Path:
         "DXKUMA_INGRESS_PORT": INGRESS_PORT,
     }
     if Path(BRIDGE_PYTHON).exists():
-        # 镜像预装的桥专用 venv（毫秒级 spawn；由 silly_mcnulty 构建）
+        # 镜像预装的桥专用 venv（毫秒级 spawn；由本仓 image/ 构建）
         server: dict = {"command": BRIDGE_PYTHON, "args": [str(BRIDGE_PY)], "env": env}
     else:
         # 回落 uv 临时环境（无缓存/未预热时可能超 CC 的 MCP 启动超时）

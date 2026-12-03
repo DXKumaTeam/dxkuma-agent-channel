@@ -1,6 +1,6 @@
 # dxkuma-agent-channel · UBI10 基础镜像
 
-> ⚠️ **2026-10-10 迁移注记**：构建物料（Containerfile 与 GitHub Actions 流水线）**已迁往 `residua1/silly_mcnulty` 仓库**（含脚本安装 Claude Code 与 ripgrep 修正）。本目录保留设计背景与历史草稿，**勿作为构建源**（会漂移）。
+> ⚠️ **2026-10-10 迁移注记**：构建物料（Containerfile 与 GitHub Actions 流水线）**已迁往独立构建仓**（含脚本安装 Claude Code 与 ripgrep 修正）；**2026-12-03 起再并入本仓 `image/`（原 silly_mcnulty 仓归档）**。本目录保留设计背景与历史草稿，**勿作为构建源**（会漂移）。
 
 **两用定位**：先服务 `../smoke-channel/` 的冒烟实测（干净环境），随后按生产需要演进——不重建第二套。
 产物：`Containerfile`（podman / docker 通用）。本机没有容器运行时，构建在服务器或有 podman/docker 的机器上做。

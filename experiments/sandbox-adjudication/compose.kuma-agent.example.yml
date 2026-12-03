@@ -3,7 +3,7 @@
 # 与现表单单的唯一差异＝ security_opt 一行；其余字段照现状抄。apiKeyHelper 在配置卷内，不放这里。
 services:
   dxkuma-agent:
-    image: ghcr.io/yushu2606/silly_mcnulty:latest
+    image: ghcr.io/dxkumateam/dxkuma-agent-channel:latest
     container_name: dxkuma-agent
     command: ["sleep", "infinity"]
     restart: always

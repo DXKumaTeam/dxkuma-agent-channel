@@ -2,7 +2,7 @@
 
 目标：在服务器容器内跑通 —— **群里发一条消息 → 迪拉熊会话收到 → 自主回复 → 回复出现在群里**。
 
-前置（多数在冒烟阶段已就绪）：UBI10 镜像（`ghcr.io/yushu2606/silly_mcnulty:latest`）、容器内可用
+前置（多数在冒烟阶段已就绪）：UBI10 镜像（`ghcr.io/dxkumateam/dxkuma-agent-channel:latest`）、容器内可用
 tmux/CC（镜像自带）、宿主持久化的 `.claude.json`（含 channels 缓存注入——冒烟时已做）、NapCat
 （OneBot V11 协议端）、方舟环境变量。
 
@@ -21,7 +21,7 @@ git clone nostr://dxkuma.bot/relay.ngit.dev/dxkuma-agent-channel /opt/agent-chan
 
 1Panel → 容器 → 创建容器：
 
-- 镜像：`ghcr.io/yushu2606/silly_mcnulty:latest`
+- 镜像：`ghcr.io/dxkumateam/dxkuma-agent-channel:latest`
 - 命令：`sleep infinity`（保活；入口留空）
 - 重启策略：总是
 - 端口：`127.0.0.1:18080 → 8080`（仅当 OneBot 端需从容器外连入时；建议只绑本机，宿主端口避开 dxkuma-bot 的 8080）
@@ -88,7 +88,7 @@ docker run -d --name dxkuma-agent \
   -e ANTHROPIC_BASE_URL=<方舟 Anthropic 兼容端点> \
   --env-file ~/.config/kuma/ark.env \
   -e CLAUDE_CODE_MAX_OUTPUT_TOKENS=32000 \
-  ghcr.io/yushu2606/silly_mcnulty:latest
+  ghcr.io/dxkumateam/dxkuma-agent-channel:latest
 # 命令行里没有明文（history/粘贴安全）；env-file 挡不住 inspect。
 ```
 

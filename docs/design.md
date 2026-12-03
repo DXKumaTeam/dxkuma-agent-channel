@@ -60,7 +60,7 @@
 ### 3.3 会话托管与容器
 
 - **tmux** 托管（persistent terminal）：daemon 以 `tmux new-session -d` 创建；nonebot 重启不杀会话，daemon 重启后重扫接管；必要时人可 attach 观察。
-- **UBI10 基础镜像**（构建仓 `github.com/Yushu2606/silly_mcnulty`，Actions 自动构建推送 `ghcr.io/yushu2606/silly_mcnulty`）：
+- **UBI10 基础镜像**（构建物料在本仓 `image/`——原 `Yushu2606/silly_mcnulty` 仓 2026-12-03 并入并归档；Actions 自动构建推送 `ghcr.io/dxkumateam/dxkuma-agent-channel`）：
   - Claude Code 跟 `latest` 通道（构建时解析；2026-12-03 解析为 **2.1.335**，二进制复验 channels 门／alwaysLoad／GB 磁盘缓存路径均在；禁自更新，升级＝重建镜像）；
   - Python **3.15**（uv 0.13.0 托管；`UV_PYTHON_DOWNLOADS=manual`——`never` 会连显式安装一起拒绝）；
   - tmux/bubblewrap 从 almalinux:10 多阶段 COPY（UBI 仓库无此二进）；**运行时依赖需显式 dnf**（libevent/ncurses-libs/systemd-libs/libcap/libselinux/libgcc——UBI 仓库有但基础镜像未预装）；
@@ -132,7 +132,7 @@
 - 协议：Python 侧钉 `mcp<2`（1.30.0）；请求新修订时 SDK 自动降级应答 `2025-11-25`。
 - uv：镜像内 `UV_PYTHON_DOWNLOADS=manual`；`never` 会拒显式安装。
 - 平台字段：`command=sleep infinity`；entrypoint 可留空（镜像自带）。
-- 多写手纪律：silly_mcnulty 构建仓动前先 `git log/fetch`。
+- 多写手纪律：动 `image/`（会触发镜像构建）前先 `git log/fetch`；构建已并入本仓，不再有第二仓。
 - 日志阅读：JSON-RPC 帧转录与业务行交错属正常；旧版 smoke 的 `waiting_for_first_request` 是假信号（新版已修）。
 - 受限网络下所有"要拉官方资源"的环节都要先问：能不能经缓存/镜像/中转过（本环境已验证的路径优先）。
 - **认证/模型（M1d）**：403 `AccessDenied` ＝ 模型访问权（`ANTHROPIC_MODEL` 设账号已开通 ID）；`apiKeyHelper` 双头被方舟直连接受。
