@@ -51,6 +51,9 @@ git clone nostr://dxkuma.bot/relay.ngit.dev/dxkuma-agent-channel /opt/agent-chan
 挂进容器的文件在容器内对 CC 全部可读——`.claude.json` 若含账号凭据，先换最小化副本（须保留缓存
 注入，否则门复发）。不要设 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`（镜像已含 GB_DISK 保险）。
 
+镜像跟 `latest` 通道构建（2026-12-03 = **2.1.335**）：拉取/重建后先在容器内 `claude --version` 核对；
+latest 漂移出新版本时按 §5 同口径复验（channels 门、工具表、reply 链路）。
+
 ### 1B. 密钥：`apiKeyHelper`（推荐——密钥不进任何 env；本机 2.1.299 已实测）
 
 容器起来后、**§3 首次启动 CC 之前**，1Panel → 容器 → 终端（默认 kuma 身份）执行一次：

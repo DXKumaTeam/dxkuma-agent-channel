@@ -61,7 +61,7 @@
 
 - **tmux** 托管（persistent terminal）：daemon 以 `tmux new-session -d` 创建；nonebot 重启不杀会话，daemon 重启后重扫接管；必要时人可 attach 观察。
 - **UBI10 基础镜像**（构建仓 `github.com/Yushu2606/silly_mcnulty`，Actions 自动构建推送 `ghcr.io/yushu2606/silly_mcnulty`）：
-  - Claude Code 钉 **2.1.299**（官方安装脚本；禁自更新，升级＝重建镜像）；
+  - Claude Code 跟 `latest` 通道（构建时解析；2026-12-03 解析为 **2.1.335**，二进制复验 channels 门／alwaysLoad／GB 磁盘缓存路径均在；禁自更新，升级＝重建镜像）；
   - Python **3.15**（uv 0.13.0 托管；`UV_PYTHON_DOWNLOADS=manual`——`never` 会连显式安装一起拒绝）；
   - tmux/bubblewrap 从 almalinux:10 多阶段 COPY（UBI 仓库无此二进）；**运行时依赖需显式 dnf**（libevent/ncurses-libs/systemd-libs/libcap/libselinux/libgcc——UBI 仓库有但基础镜像未预装）；
   - ripgrep 15.2.0（官方 musl 静态，钉 sha256）；非 root 用户 `kuma`；`CLAUDE_CONFIG_DIR` 收拢登录与配置；
@@ -91,7 +91,7 @@
 
 - **四件套全绿**：①注册（dev 警告框是唯一确认框，**默认选中「1. I am using this for local development」，`Enter` 一键过**；MCP 同意框仅首次）②投递 ③**自主 reply 闭环**（模型从 meta 取 chat_id 自主回执）④协议（默认组与 legacy 组**均协商 `2025-11-25`** 且注册照常——**部署不带 `MCP_PROTOCOL_NEGOTIATION`**）。
 - **channels 门**（"not currently available"）机制与解法：门＝feature-flag `tengu_harbor`（拉取走 `api.anthropic.com`）；坑＝`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 禁拉取（claude-code#42982）＋受限网络拉不到 flags；解法＝向 `~/.claude.json` **注入 `cachedGrowthBookFeatures`**（读路径不校验身份、无年龄校验）＋ 镜像 `GB_DISK_CACHE_WHEN_TELEMETRY_OFF=1`。**"自定义 API ＋ 离线服务器 ＋ 官方 channel 形态"由此证明可行。**
-- 客户端实证：CC 2.1.299（clientInfo 声明 roots/elicitation）；spawn→首个请求近乎瞬时。
+- 客户端实证：冒烟时 CC 2.1.299（clientInfo 声明 roots/elicitation）；现版本随 `latest`（2026-12-03 = 2.1.335）；spawn→首个请求近乎瞬时。
 
 **M1d 真机闭环（2026-10-15）**：
 
@@ -125,6 +125,7 @@
 6. ~~方舟 Message API 兼容性实测~~ **已测通过（2026-10-14，完全正常）**：CC 2.1.299 的全部专有扩展字段（`context_management` / `safeguards` / `output_config` / `thinking`、messages 内 `role:"system"` 消息）均被方舟兼容层接受。
 7. 图片/媒体消息的注入形态：当前以 CQ 占位文本进 CC——"真·看图"路线（下载→CC 可读路径/多模态）后议；
 8. ~~`ENABLE_TOOL_SEARCH=true` 在方舟端的实际行为（端点是否转发 `tool_reference`）~~ **已定论并已修复（2026-10-16）**：tool search 会把未豁免的 MCP 工具延迟化（`ToolSearch`＋`DeferredToolPlaceholder` 指纹）→ reply 曾被吞；**修复＝桥条目的 `.mcp.json` 内建 `alwaysLoad: true`（server 级常显；工具级等价物 `_meta["anthropic/alwaysLoad"]`）**——变量可开可不开，开启后需复测工具表。
+9. **CC `latest` 版本真机复验**（2026-12-03 起；当前解析 2.1.335）：重建镜像后先核 `claude --version`，再验方舟专有字段接受、channel 注册／投递／reply 全链、工具表含常显 reply；latest 漂移出新版本时同口径复验。
 
 ## 附 A. 关键事实速查（实现期红线）
 
