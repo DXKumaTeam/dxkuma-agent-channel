@@ -75,7 +75,11 @@
 - **命令执行放行**：官方沙盒 ＋ `autoAllowBashIfSandboxed`（`failIfUnavailable: true` 必设——否则沙盒起不来会静默裸跑）。
 - **网络白名单两层**：bash 内网络走沙盒 `network.allowedDomains` ＋ `strictAllowlist`；WebFetch/WebSearch 走 permissions 的 `WebFetch(domain:…)`（不受沙盒管）。
 - **滥用防护**：**频率闸（入口侧令牌桶，参考 arise 沉默预算形态，覆盖全部触发源）× 成本预算（daemon 侧计账）分离**；黑名单＋审计日志（谁、何时、触发了什么）。PAD/意愿/情感模型**不在本项目**（拟由 CC 的用户输入前 hook 机制实现）。
-- **权限中继实现选型（待实验）**：mcp Python SDK 对未注册自定义通知会丢弃（离线已证）——实现须走「自定义通知类＋handler」或 raw JSON-RPC 变体。
+- **权限中继实现选型（已定，2026-12-04——协议自 CC 2.1.335 反编译核对）**：
+  - **线协议**：CC→server 通知 `notifications/claude/channel/permission_request`（`request_id / tool_name / description / input_preview`，ID 为 5 位小写字母）；server→CC 通知 `notifications/claude/channel/permission`（`request_id / behavior: allow|deny`）。同 ID 只 resolve 一次（先答生效）。**注册门槛**：feature-flag `tengu_harbor_permissions`（默认 false，`cachedGrowthBookFeatures` 注入）＋ server 同时声明 `claude/channel` 与 `claude/channel/permission` 且 `protocolEra !== "modern"`。
+  - **SDK 路线问题**：mcp<2 对未注册的自定义通知在校验阶段直接丢弃（`Failed to validate notification`），只注册 handler 拦不住。
+  - **采用**：**read_stream 入口截获**——桥用一层异步迭代包装（`_PermissionTap`）在帧进入 SDK 校验前识别 `permission_request`，转入口侧监护人流程，帧本身吞掉；裁决经同一 TCP 回来，再由桥以 `PermissionNotification` 回送 CC。不改 SDK、不 fork，同时与已实证的会话捕获同属请求级注入点。
+  - **触发上下文**：permission_request 不带"谁触发"——入口在事件 meta 里下发最近发送者，桥随请求补齐，审批报文含场合与触发者。
 - **容器 vs 沙盒裁决（已定，2026-10-16）：取路线 B「嵌套沙盒」**——真机全绿（证据卡 `experiments/sandbox-adjudication/RESULTS-2026-10-16.md`）：容器 `security_opt: ["seccomp:unconfined"]`（拦截者为容器 seccomp，非内核）＋ settings `sandbox.enabled / failIfUnavailable / autoAllowBashIfSandboxed / enableWeakerNestedSandbox: true` ＋ `network.allowedDomains`——沙盒内自动放行、文件边界（`/etc`、`~` 均 Read-only FS）、网络白名单代理（deny 附 `<sandbox_violations>` 主机名）逐项实证；曾记录的 #48304/#56345 类硬伤在本组合**未复现**。
   - 记档代价：`seccomp=unconfined`＝容器层少一道内核滤器（硬化项 → M4，可换自定义白名单）；`enableWeakerNestedSandbox`＝沙盒内见容器现有 /proc（官方限定"外层容器即边界"场景，即本形态）。
   - 路线 A 保留为兜底（若将来组合失效）；其"无沙盒免批"缺口以本实验对照为准。
@@ -105,7 +109,7 @@
 ## 7. 里程碑（第一版真实通道）
 
 - **M1 最小闭环** ✅（2026-10-15 真机达成）：入口收消息 → 防抖 → 路由至该聊天常驻会话（真实 channel server 替换 smoke 件）→ 自主回复 → 回发 QQ。含 daemon 起 tmux、chat_id 路由、工作区骨架。
-- **M2 治理**：权限中继（选型实验后定）、监护人制（批准请求 → 私聊）、收窄后的平台工具面。（前置＝§9-1 沙盒裁决已完成，可开工。）
+- **M2 治理**（实现完成，待真机验证）：权限中继（read_stream 截获形态，见 §4）、监护人制（批准请求 → 私聊，`#批准`/`#拒绝` 指令，先答生效、超时默认拒绝、审计）、收窄后的平台工具面。（前置＝§9-1 沙盒裁决已完成，已开工。）
 - **M3 多聊天＋记忆**：工作区矩阵（家目录/场合）、本我会话、"要记住的"转发、频率闸/成本计账。
 - **M4 加固**：多会话并发、崩溃恢复、审计、部署固化。
 
@@ -123,7 +127,7 @@
 2. ~~本仓托管与协作栈~~ **已定并完成（2026-10-14）**：GRASP/nostr——dev@dxkuma.bot 身份建仓；relay.ngit.dev ＋ gitnostr.com ＋ code.srcz.one 三家 grasp；公开；
 3. ~~会话↔channel 的 **chat_id 绑定**实测（daemon spawn 会话时的 env 继承链）~~ **已实测通过（2026-10-15 M1d）**：注入即登记、路由/回发全链通；
 4. **多会话并发**路由实测（可在 M3 自然覆盖）；
-5. 权限中继的 SDK 路线实测（§4）；
+5. ~~权限中继的 SDK 路线实测（§4）~~ **实现已定（2026-12-04），真机待验**：read_stream 截获 ＋ 监护人流程（`#批准`/`#拒绝`、先答生效、超时默认拒绝、审计）；部署前提=flag `tengu_harbor_permissions` ＋ `DXKUMA_GUARDIANS`。
 6. ~~方舟 Message API 兼容性实测~~ **已测通过（2026-10-14，完全正常）**：CC 2.1.299 的全部专有扩展字段（`context_management` / `safeguards` / `output_config` / `thinking`、messages 内 `role:"system"` 消息）均被方舟兼容层接受。
 7. 图片/媒体消息的注入形态：当前以 CQ 占位文本进 CC——"真·看图"路线（下载→CC 可读路径/多模态）后议；
 8. ~~`ENABLE_TOOL_SEARCH=true` 在方舟端的实际行为（端点是否转发 `tool_reference`）~~ **已定论并已修复（2026-10-16）**：tool search 会把未豁免的 MCP 工具延迟化（`ToolSearch`＋`DeferredToolPlaceholder` 指纹）→ reply 曾被吞；**修复＝桥条目的 `.mcp.json` 内建 `alwaysLoad: true`（server 级常显；工具级等价物 `_meta["anthropic/alwaysLoad"]`）**——变量可开可不开，开启后需复测工具表。

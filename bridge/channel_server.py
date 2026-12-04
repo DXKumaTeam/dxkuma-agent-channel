@@ -33,6 +33,8 @@ from mcp.server.stdio import stdio_server
 
 SERVER_NAME = "dxkuma-channel"
 CHANNEL_METHOD = "notifications/claude/channel"
+PERMISSION_REQUEST_METHOD = "notifications/claude/channel/permission_request"
+PERMISSION_METHOD = "notifications/claude/channel/permission"
 CHAT_ID = os.environ.get("DXKUMA_CHAT_ID", "dev")
 INGRESS_HOST = os.environ.get("DXKUMA_INGRESS_HOST", "127.0.0.1")
 INGRESS_PORT = int(os.environ.get("DXKUMA_INGRESS_PORT", "8791"))
@@ -57,6 +59,13 @@ class ChannelNotification(types.Notification):
     params: dict[str, Any]
 
 
+class PermissionNotification(types.Notification):
+    """回给 CC 的裁决（notifications/claude/channel/permission）。"""
+
+    method: str = PERMISSION_METHOD
+    params: dict[str, Any]
+
+
 server = Server(
     SERVER_NAME,
     version="0.1.0",
@@ -70,6 +79,9 @@ server = Server(
 _session: Any = None
 _ready: anyio.Event | None = None
 _writer: asyncio.StreamWriter | None = None
+# 最近一次注入事件的 meta（审批报文取"触发者"；事件与后续 permission_request
+# 属同一回合，CC 的 permission_request 不带触发上下文，由本桥补齐）
+_last_meta: dict[str, Any] = {}
 
 
 # ---------------- CC 侧（MCP） ----------------
@@ -141,10 +153,70 @@ server.request_handlers[types.ListToolsRequest] = _list_tools_wrapped
 server.request_handlers[types.CallToolRequest] = _call_tool_wrapped
 
 
+# ---------------- 权限中继（M2，设计 §4） ----------------
+# mcp<2 对未注册的自定义通知会在 Pydantic 校验阶段丢弃（设计 §4 选型问题，
+# 2026-12-04 复核 SDK 源码确认：shared/session.py `Failed to validate notification`）。
+# 解法：在 read_stream 入口截获 permission_request，转入口侧走监护人流程；
+# 裁决经同一条 TCP 回来，由本桥以 notifications/claude/channel/permission 回送 CC。
+class _PermissionTap:
+    """包裹 read_stream：拦截 permission_request 后吞掉，其余帧原样透传。"""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    async def __aenter__(self) -> "_PermissionTap":
+        await self._inner.__aenter__()
+        return self
+
+    async def __aexit__(self, *exc: Any) -> Any:
+        return await self._inner.__aexit__(*exc)
+
+    def __aiter__(self) -> "_PermissionTap":
+        return self
+
+    async def __anext__(self) -> Any:
+        item = await self._inner.__anext__()
+        try:
+            root = item.message.root
+        except AttributeError:
+            return item  # 异常对象等：原样交给 SDK 处理
+        if getattr(root, "method", None) == PERMISSION_REQUEST_METHOD:
+            params = getattr(root, "params", {}) or {}
+            log("permission_request", **params)
+            await _send_to_ingress(
+                {
+                    "type": "permission_request",
+                    "ts": _utc(),
+                    "chat_id": CHAT_ID,
+                    "request_id": str(params.get("request_id", "")),
+                    "tool_name": str(params.get("tool_name", "")),
+                    "description": str(params.get("description", "")),
+                    "input_preview": str(params.get("input_preview", "")),
+                    "sender": str(_last_meta.get("sender", "")),
+                }
+            )
+            return await self.__anext__()  # 吞掉：SDK 校验也只会丢弃
+        return item
+
+
+async def _decide(request_id: str, behavior: str) -> None:
+    """把监护人裁决回送 CC（request_id 大小写不敏感，CC 侧小写匹配）。"""
+    if _session is None:
+        log("permission_decision_dropped", why="no_session_captured_yet")
+        return
+    note = PermissionNotification(
+        params={"request_id": request_id, "behavior": behavior}
+    )
+    log("permission_decision_send", request_id=request_id, behavior=behavior)
+    await _session.send_notification(note)
+
+
 async def _push_event(content: str, meta: dict[str, Any]) -> None:
     if _session is None:
         log("event_skipped", why="no_session_captured_yet")
         return
+    _last_meta.clear()
+    _last_meta.update(meta)
     note = ChannelNotification(params={"content": content, "meta": meta})
     log("event_send", meta=meta, content=content[:120])
     await _session.send_notification(note)
@@ -194,6 +266,11 @@ async def _ingress_loop() -> None:
                     await _push_event(
                         str(msg.get("content", "")), dict(msg.get("meta") or {})
                     )
+                elif mtype == "permission_decision":
+                    await _decide(
+                        str(msg.get("request_id", "")),
+                        str(msg.get("behavior", "deny")),
+                    )
                 elif mtype == "ping":
                     await _send_to_ingress({"type": "pong", "ts": _utc()})
                 else:
@@ -211,14 +288,19 @@ async def main() -> None:
     _ready = anyio.Event()
     log("start", ingress=f"{INGRESS_HOST}:{INGRESS_PORT}")
     opts = server.create_initialization_options(
-        experimental_capabilities={"claude/channel": {}}
+        experimental_capabilities={
+            "claude/channel": {},
+            "claude/channel/permission": {},
+        }
     )
     async with (
         stdio_server() as (read_stream, write_stream),
         anyio.create_task_group() as tg,
     ):
         tg.start_soon(_ingress_task)
-        await server.run(read_stream, write_stream, opts)
+        await server.run(
+            _PermissionTap(read_stream), write_stream, opts
+        )
         tg.cancel_scope.cancel()
     log("exit")
 

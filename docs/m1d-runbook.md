@@ -150,6 +150,43 @@ docker exec -it dxkuma-agent bash -lc 'tmux attach -t $(tmux ls | grep kuma- | h
 # 分离：Ctrl-b d
 ```
 
+## 3B. 权限中继（M2）：监护人审批
+
+高危动作（沙盒外命令、越界写等）的批准请求将推送到**监护人私聊**，监护人回
+「#批准 <请求号>」/「#拒绝 <请求号>」，先答生效；超时（默认 600s）默认拒绝。仅私聊、
+仅监护人名单内的 QQ 号可裁决（群里发的无效）。
+
+部署前提（三件，缺一请求不会出现）：
+
+1. **feature-flag**：宿主 `.claude.json` 的 `cachedGrowthBookFeatures` 增补
+   `"tengu_harbor_permissions": true`（沿用既有 channels 缓存注入，**别动**已有的
+   `tengu_harbor: true`）。在**宿主**上改挂载源文件，先备份：
+
+```bash
+cp ~/.claude.json ~/.claude.json.bak-m2   # 实际路径按 §1 的挂载源调整
+python3 - <<'EOF'
+import json, pathlib
+p = pathlib.Path.home() / ".claude.json"
+d = json.loads(p.read_text())
+d.setdefault("cachedGrowthBookFeatures", {})["tengu_harbor_permissions"] = True
+p.write_text(json.dumps(d, indent=2))
+EOF
+```
+
+2. **监护人**：入口容器 env 增 `DXKUMA_GUARDIANS=<QQ号,逗号分隔>`；超时可选用
+   `DXKUMA_APPROVAL_TIMEOUT`（秒，默认 600）。改环境变量后重建/重启入口容器，
+   让 bot.py 重读。
+3. **代码与重启**：`git -C /opt/agent-channel pull` 后，先按 §3 的 `prepare`（其中有
+   风格装配），再 `tmux kill-session -t kuma-<hash>`、重跑 `ensure`——**桥是 CC 的子进程**，
+   桥代码更新与 flag 都只在 CC 重启后生效（MCP 同意框若复现，Enter 过）。
+
+验证要点（可用「让它在工作区外写个文件」等方式触发）：
+
+- 监护人私聊收到【需要批准】报文（含请求号、场合、触发者、工具、预览）；
+- `#批准 <id>` → 动作继续执行，回执"已批准"；另一监护人再发同号 → "无效或已过期"
+  （先答生效）；入口日志有 `审计：<id> … → allow` 行；
+- `#拒绝 <id>` → 动作中止、模型收到拒绝；超时路径 → 默认拒绝并给监护人发"超时"通知。
+
 ## 4. 发消息触发（观察闭环）
 
 在群里发一条 @它 或任意消息，然后在容器里看三处日志/屏幕：
@@ -175,6 +212,9 @@ docker exec -it dxkuma-agent tmux attach -t <kuma-xxx>
 | 回发失败                                                               | bot.py 日志 "无在线 bot" → OneBot 端未连入（查 ONEBOT_V11_ACCESS_TOKEN、反向 WS 地址与端口可达性）                                      |
 | CC 报 `API Error: 403 AccessDenied（…messages_api）`                   | **模型**不在该 Key 可用范围 → 换账号已开通的模型 ID（`ANTHROPIC_MODEL`）——非密钥/端点问题（首跑实测）                                   |
 | CC 告警 "Model … isn't recognized · context assumed to be 200k tokens" | 预期（方舟模型 ID 不在 CC 注册表）→ `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1048576` 校正窗口                                                   |
+| 高危动作不产生审批请求                                                 | ①flag `tengu_harbor_permissions` 未注入且 CC 未重启（§3B-1/3）②CC 未走本桥（工具表无 `mcp__dxkuma-channel__reply`）③该动作本就在放行面内      |
+| 监护人收不到报文                                                       | `DXKUMA_GUARDIANS` 未设/设错或入口未重启（§3B-2）；入口日志应有 `待批 <id>`                                                               |
+| 回「#批准」回"无效或已过期"                                            | 请求号打错、已被他人先答、或已超时；以监护人收到的原报文请求号为准                                                                        |
 
 ## 6. 记录表（2026-10-15 首跑回填）
 

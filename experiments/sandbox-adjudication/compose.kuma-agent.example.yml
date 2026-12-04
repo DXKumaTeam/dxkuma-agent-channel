@@ -27,6 +27,10 @@ services:
       HOST: "0.0.0.0"
       PORT: "8080"
       ONEBOT_V11_ACCESS_TOKEN: "<OneBot 令牌>"
+      # M2 权限中继：监护人（逗号分隔 QQ 号）与超时秒数；宿主 .claude.json 的
+      # cachedGrowthBookFeatures 另需 tengu_harbor_permissions:true（docs/m1d-runbook.md §3B）
+      DXKUMA_GUARDIANS: "<监护人QQ号,逗号分隔>"
+      DXKUMA_APPROVAL_TIMEOUT: "600"
 # 迁移注意：
 # 1) 先停/删旧容器（同名会冲突）；卷 kuma-claude-config 与宿主 bind 均保留，不丢数据；
 # 2) 起新容器后重跑 probe.sh → 期待 unshare/bwrap 两行转 OK；
