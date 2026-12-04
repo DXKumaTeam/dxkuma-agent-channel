@@ -137,6 +137,8 @@ def _prepare_persona(ws: Path) -> None:
         link.unlink(missing_ok=True)  # 迁移：旧版是拷贝，一并换成链接
         link.symlink_to(style.resolve())
         _activate_style(name)
+    else:
+        print(f"[daemon] 警告：{style} 缺失或无 frontmatter name，跳过风格层")
 
 
 def _activate_style(name: str) -> None:
