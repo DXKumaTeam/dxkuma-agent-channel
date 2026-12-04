@@ -186,6 +186,7 @@ docker exec -it dxkuma-agent tmux attach -t <kuma-xxx>
 | 4   | 群消息 → 桥 event_send                | ✅                                    |
 | 5   | CC 自主 reply → 群收到                | ✅（16:21、16:22 两回合）             |
 | 6   | 单向耗时与观感（防抖是否自然）        | ~7s / ~15s（含防抖 0.8s）；观感可接受 |
+| 7   | 2026-12-04 latest 复验（2.1.335）：群消息→自主 reply→群收到 | ✅（证据卡 experiments/retest-2.1.335/RESULTS-2026-12-04.md） |
 
 坑提示（冒烟阶段的已知项，均已在镜像/文档中处理）：channels 门（缓存注入＋变量）、dev 框默认
 Enter、平台 command 字段 `sleep infinity`。首跑新增（已并入上文）：桥冷启动（§2B）、403=模型访问权、

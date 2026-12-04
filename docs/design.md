@@ -100,6 +100,8 @@
 - **桥冷启动三题**：CC 的 MCP 启动容忍默认 30s（`MCP_TIMEOUT` 毫秒制）｜`--no-project` 仍读仓库内 pyproject 索引，但桥 cwd＝工作区、吃不到 → 容器用户级 `~/.config/uv/uv.toml`｜**终态＝镜像预装 venv**（已实施并构建绿）。
 - 未识别模型窗口默认按 200k 假设 → `CLAUDE_CODE_MAX_CONTEXT_TOKENS`（现行 1048576）；非第一方端点默认禁用 MCP tool search → `ENABLE_TOOL_SEARCH=true`（前提：端点转发 `tool_reference`）。
 
+**latest 复验（2026-12-04）**：2.1.335（`latest` 通道构建）真机闭环再次全绿——注册／投递／自主 reply 均成立；`alwaysLoad` 下 `mcp__dxkuma-channel__reply` 常显且被实际调用（2026-10-16 的吞工具坑未回归）。证据卡 `experiments/retest-2.1.335/RESULTS-2026-12-04.md`；§9-9 关闭。
+
 ## 7. 里程碑（第一版真实通道）
 
 - **M1 最小闭环** ✅（2026-10-15 真机达成）：入口收消息 → 防抖 → 路由至该聊天常驻会话（真实 channel server 替换 smoke 件）→ 自主回复 → 回发 QQ。含 daemon 起 tmux、chat_id 路由、工作区骨架。
@@ -125,7 +127,7 @@
 6. ~~方舟 Message API 兼容性实测~~ **已测通过（2026-10-14，完全正常）**：CC 2.1.299 的全部专有扩展字段（`context_management` / `safeguards` / `output_config` / `thinking`、messages 内 `role:"system"` 消息）均被方舟兼容层接受。
 7. 图片/媒体消息的注入形态：当前以 CQ 占位文本进 CC——"真·看图"路线（下载→CC 可读路径/多模态）后议；
 8. ~~`ENABLE_TOOL_SEARCH=true` 在方舟端的实际行为（端点是否转发 `tool_reference`）~~ **已定论并已修复（2026-10-16）**：tool search 会把未豁免的 MCP 工具延迟化（`ToolSearch`＋`DeferredToolPlaceholder` 指纹）→ reply 曾被吞；**修复＝桥条目的 `.mcp.json` 内建 `alwaysLoad: true`（server 级常显；工具级等价物 `_meta["anthropic/alwaysLoad"]`）**——变量可开可不开，开启后需复测工具表。
-9. **CC `latest` 版本真机复验**（2026-12-03 起；当前解析 2.1.335）：重建镜像后先核 `claude --version`，再验方舟专有字段接受、channel 注册／投递／reply 全链、工具表含常显 reply；latest 漂移出新版本时同口径复验。
+9. ~~CC `latest` 版本真机复验~~ **已通过（2026-12-04）**：2.1.335 下注册／投递／自主 reply 全链成立（证据卡 `experiments/retest-2.1.335/RESULTS-2026-12-04.md`）；latest 漂移出新版本时仍按同口径复验。
 
 ## 附 A. 关键事实速查（实现期红线）
 
