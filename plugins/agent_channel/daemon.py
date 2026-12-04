@@ -115,9 +115,10 @@ def _prepare_persona(ws: Path) -> None:
     """人格装配（幂等；素材缺失则跳过对应层）。
 
     - 记忆层：ws/CLAUDE.md 骨架（已存在则不覆盖——场合自己的补充保留）；
-    - 风格层：style.md → CC 的 output-styles/，并把 outputStyle 键并入 user
-      settings.json（实测：该键只认 user/managed 作用域——项目与 --settings
-      均无效——故这是唯一的装配点；单键 merge，不动其它键如 apiKeyHelper）。
+    - 风格层：style.md → CC 的 output-styles/（符号链接，源始终是 persona 目录——
+      CC 的枚举用 --follow 且做链接判定，实测可加载；不再是副本），并把 outputStyle
+      键并入 user settings.json（实测：该键只认 user/managed 作用域——项目与
+      --settings 均无效——故这是唯一的装配点；单键 merge，不动其它键如 apiKeyHelper）。
     """
     claudemd = ws / "CLAUDE.md"
     if not claudemd.exists():
@@ -132,7 +133,9 @@ def _prepare_persona(ws: Path) -> None:
     if name:
         styles_dir = CC_CONFIG_DIR / "output-styles"
         styles_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(style, styles_dir / "dxkuma.md")
+        link = styles_dir / "dxkuma.md"
+        link.unlink(missing_ok=True)  # 迁移：旧版是拷贝，一并换成链接
+        link.symlink_to(style.resolve())
         _activate_style(name)
 
 

@@ -18,7 +18,7 @@
 - 同一个人格设定贯穿所有聊天；每个聊天是它的"场合"，会话与上下文彼此独立。
 - **跨聊天的长期记忆属于它自己**（认识的人、经历的事），可跨场合回忆。
 - 落盘模型：**家目录**（本我层：persona、长期记忆、日记）＋ **每聊天场合工作区**（独立 cwd）＋ **本我会话**（家目录中的常驻会话，负责记忆整理与跨场合同步；场合"要记住的"经统一入口转发给它）。
-- 人格内容＝迪拉熊延续（素材沿 `dxkuma/prompt/system.md` ＋ `ARISE-MIGRATION.md` 路径改写；旧人设"禁通识/编程"的能力边界段需与新 CC 能力重对账）——**内容层另行处理**。（2026-10-14 实证：各注入载体的真实落点与装配约束——"不走全局 setting"、红线走 `--append-system-prompt`（系统层尾）、风格走 output style、记忆走 CLAUDE.md——见 `experiments/prompt-capture/RESULTS-2026-10-14.md`。**装配已由 daemon 落地（2026-10-16）**：style→`output-styles/`＋user settings 单键（实测 outputStyle 只认该作用域）、core→`--append-system-prompt-file`、memory→工作区 `CLAUDE.md` @导入。**`output-styles/` 副本是装配产物，勿删**（删掉＝整层风格丢失、人设崩；重跑 daemon `prepare`/`ensure` 即从 persona 源重新拷贝并激活，重启会话生效）。）
+- 人格内容＝迪拉熊延续（素材沿 `dxkuma/prompt/system.md` ＋ `ARISE-MIGRATION.md` 路径改写；旧人设"禁通识/编程"的能力边界段需与新 CC 能力重对账）——**内容层另行处理**。（2026-10-14 实证：各注入载体的真实落点与装配约束——"不走全局 setting"、红线走 `--append-system-prompt`（系统层尾）、风格走 output style、记忆走 CLAUDE.md——见 `experiments/prompt-capture/RESULTS-2026-10-14.md`。**装配已由 daemon 落地（2026-10-16；2026-12-04 改链接）**：style→`output-styles/` 符号链接（指向 persona 源；CC 枚举 `--follow` 且做链接判定，实测可加载）＋user settings 单键（实测 outputStyle 只认该作用域）、core→`--append-system-prompt-file`、memory→工作区 `CLAUDE.md` @导入。**链接是装配产物，勿删**（删掉＝整层风格丢失、人设崩；重跑 daemon `prepare`/`ensure` 即重建链接，重启会话生效）。）
 
 ### 2.2 行为姿态：看得见·自己定
 
