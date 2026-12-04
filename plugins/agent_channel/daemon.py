@@ -136,13 +136,32 @@ def _prepare_persona(ws: Path) -> None:
         link = styles_dir / "dxkuma.md"
         link.unlink(missing_ok=True)  # 迁移：旧版是拷贝，一并换成链接
         link.symlink_to(style.resolve())
-        _activate_style(name)
+        # CC 的风格表是进程内缓存（allOutputStyles：纯 Map 无 TTL，仅配置失效时清）。
+        # 内容变了就强制重写 settings.json 触发 clearOutputStyles，下一回合即重读；
+        # 不这么做要等某次无关的配置事件或重启才生效。
+        _activate_style(name, force=_style_changed(style, styles_dir / ".style.sha256"))
     else:
         print(f"[daemon] 警告：{style} 缺失或无 frontmatter name，跳过风格层")
 
 
-def _activate_style(name: str) -> None:
-    """把 outputStyle 单键并入 user settings.json（幂等；解析失败则不碰文件）。"""
+def _style_changed(style: Path, stamp: Path) -> bool:
+    """style 内容相对上次装配是否变化（跨进程用摘要标记；记录后返回 True）。"""
+    digest = hashlib.sha256(style.read_bytes()).hexdigest()
+    try:
+        old = stamp.read_text(encoding="utf-8").strip()
+    except OSError:
+        old = ""
+    if digest == old:
+        return False
+    stamp.write_text(digest, encoding="utf-8")
+    return True
+
+
+def _activate_style(name: str, *, force: bool = False) -> None:
+    """把 outputStyle 单键并入 user settings.json（幂等；解析失败则不碰文件）。
+
+    force=True 时即使值未变也重写文件——靠 mtime 变化触发 CC 的 settings 监听
+    （clearOutputStyles → 风格表失效）。"""
     settings_file = CC_CONFIG_DIR / "settings.json"
     data: dict = {}
     if settings_file.exists():
@@ -151,7 +170,7 @@ def _activate_style(name: str) -> None:
         except (OSError, json.JSONDecodeError):
             print(f"[daemon] 警告：{settings_file} 解析失败，跳过 outputStyle 装配")
             return
-    if data.get("outputStyle") == name:
+    if data.get("outputStyle") == name and not force:
         return
     data["outputStyle"] = name
     settings_file.write_text(
